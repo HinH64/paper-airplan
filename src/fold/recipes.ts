@@ -30,8 +30,6 @@ export interface Recipe {
   name: string
   /** One line on how it flies and how to throw it. */
   about: string
-  /** Who designed it, where that is known. */
-  designer?: string
   /** Paper weight in grams per square metre. */
   grams: number
   /** Degrees of upward bend on the trailing edges that suit it, to start from. */
@@ -153,54 +151,51 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
 }
 
 /**
- * John Collins's Suzanne, from his steps in Make: magazine, without its tape. They give no
- * measurements for the wing fold, so those are ours. Ask him before using the name in public.
+ * Our own long-distance design: a 60° delta. A folded band and two crossed corners put the
+ * weight in the nose. The sizes were chosen by flying a range of them in the simulator.
  */
-export function suzanneRecipe(width = 0.21, height = 0.297): Recipe {
+export function longWindRecipe(width = 0.21, height = 0.297): Recipe {
   const half = width / 2
-  /** Where the diagonals cross, which becomes the nose. */
-  const nose: Point = [0, height - half]
-  /** Where a diagonal meets the side of the sheet. Every slanted fold passes through here. */
-  const hip: Point = [half, height - width]
-  const leaned = width / Math.SQRT2
-  /** Half the paper's width across the nose once both sides are folded in. */
-  const brow = half * (1 - Math.tan(Math.PI / 8))
-  /** Half the width left at the very top. */
-  const crown = half - width * Math.tan(Math.PI / 8)
+  const band = 0.065
+  const nose: Point = [0, height - band]
+  const lean = Math.PI / 6
+  /** Folded over a 30° crease, a corner's top edge lands exactly on the other side's crease. */
+  const corner: Pull = {
+    from: [half, nose[1]],
+    to: [-half * Math.sin(lean), nose[1] - half * Math.cos(lean)],
+    pivot: nose,
+  }
   /** Depth of the body where the wing crease leaves the leading edge, and at the tail. */
-  const front = 0.012
+  const front = 0.006
   const tail = 0.03
-  const wingStart: Point = [-front, nose[1] - front]
-  const crease = lineThrough(wingStart, [-tail, 0], [-half, 0])
-  const corner: Point = [-half, 0]
-  const wing: Pull = { from: corner, to: apply(reflection(crease), corner), layers: 1, pivot: wingStart }
-  const diagonal: Pull = { from: [half, height], to: [-half, height - width], open: true, pivot: [-half, height] }
+  const wingStart: Point = [-front, nose[1] - front / Math.tan(lean)]
+  const wingTip: Point = [-half, 0]
+  const crease = lineThrough(wingStart, [-tail, 0], wingTip)
+  const wing: Pull = {
+    from: wingTip, to: apply(reflection(crease), wingTip), layers: 1, pivot: wingStart,
+  }
 
   return {
-    id: 'suzanne',
-    name: 'Suzanne',
+    id: 'long-wind',
+    name: '長風',
     about: '用較重的紙，用力擲飛得最遠。',
-    designer: 'John Collins',
-    // The weight he specifies.
     grams: 100,
     bend: 1.5,
     steps: [
-      { text: '把右上角摺到左邊，壓出斜線，再打開。', pulls: [diagonal] },
-      { text: '左上角也一樣，壓出另一條斜線，再打開。', pulls: [mirrored(diagonal)] },
+      centreCrease(half, height),
       {
-        text: '把左右兩邊摺到斜線上。',
-        pulls: bothSides({ from: [half, height], to: [half - leaned, hip[1] + leaned], pivot: hip }),
+        text: '把頂邊向下摺 6.5 厘米，加重機頭。',
+        pulls: [{ from: [half, height], to: [half, height - 2 * band], pivot: [-half, nose[1]] }],
       },
-      { text: '在兩條斜線的交點，把頂部向下摺。', pulls: [{ from: [crown, height], to: [crown, height - width] }] },
       {
-        text: '沿原有的斜線，把上方兩角摺到中線。',
-        pulls: bothSides({ from: [brow, nose[1]], to: [0, nose[1] - brow], pivot: nose }),
+        text: '把兩角各摺過中線，互相交疊，角尖到紙闊的四分之一。',
+        pulls: bothSides(corner),
       },
       halve(half, nose),
-      { text: '把上層機翼摺下，機身留約 3 厘米高。', pulls: [wing] },
+      { text: '把上層機翼摺下，機身尾部留 3 厘米高。', pulls: [wing] },
       { text: '翻面，另一邊機翼照樣摺。', turnFirst: true, pulls: [mirrored(wing)] },
     ],
   }
 }
 
-export const RECIPES: readonly Recipe[] = [dartRecipe(), nakamuraRecipe(), suzanneRecipe()]
+export const RECIPES: readonly Recipe[] = [dartRecipe(), nakamuraRecipe(), longWindRecipe()]

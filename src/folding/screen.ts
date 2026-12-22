@@ -122,11 +122,10 @@ function start(index: number) {
 
 // Panel -------------------------------------------------------------------
 
-function introduce({ id, about, designer }: Recipe) {
+function introduce({ id, about }: Recipe) {
   const best = loadBest(id)
   return [
     about,
-    designer && `${designer} 設計。`,
     best > 0 && `最佳 ${best.toFixed(2)} 米。`,
   ].filter(Boolean).join('')
 }
@@ -136,7 +135,7 @@ function updatePanel() {
   const { kind } = activity
   if (kind === 'done') {
     const { own, total, averageMiss, worst } = summarize(session)
-    $('step').textContent = `${session.recipe.name.replace(/[a-z]$/, '$& ')}摺好了。`
+    $('step').textContent = `${session.recipe.name}摺好了。`
     $('hint').textContent = own
       ? `${total} 摺之中你親手摺了 ${own} 摺，平均偏差 ${(averageMiss * 1000).toFixed(1)} 毫米，最大在第 ${worst!.step + 1} 步。`
       : '這架由電腦代摺。試試自己摺一架。'

@@ -122,11 +122,11 @@ describe('the three designs, as they come', () => {
   it('suit different throws', () => {
     const [soft, hard] = [throwAt(7), throwAt(14)]
     // The Nakamura lock floats on a gentle throw and loses control on a hard one.
-    expect(soft.nakamura!.airTime).toBeGreaterThan(1.5 * Math.max(soft.dart!.airTime, soft.suzanne!.airTime))
+    expect(soft.nakamura!.airTime).toBeGreaterThan(1.5 * Math.max(soft.dart!.airTime, soft['long-wind']!.airTime))
     expect(hard.nakamura!.distance).toBeLessThan(0.75 * hard.dart!.distance)
-    // Suzanne needs the hard one, and then goes farthest.
-    expect(hard.suzanne!.distance).toBeGreaterThan(hard.dart!.distance + 2)
-    expect(soft.suzanne!.distance).toBeLessThan(soft.nakamura!.distance * 0.8)
+    // The delta needs the hard one, and then goes farthest.
+    expect(hard['long-wind']!.distance).toBeGreaterThan(hard.dart!.distance + 2)
+    expect(soft['long-wind']!.distance).toBeLessThan(soft.nakamura!.distance * 0.8)
   })
 
   it('stay inside the hall however they are thrown', () => {

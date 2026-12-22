@@ -6,7 +6,7 @@ import {
   crease, creases, defects, fold, layersAt, locate, newSheet, outline, rotatePaper, showsBack,
   turnOver, unfold, type Paper,
 } from '../src/fold/paper'
-import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, suzanneRecipe } from '../src/fold/recipes'
+import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, longWindRecipe } from '../src/fold/recipes'
 
 const W = 0.21
 const H = 0.297
@@ -166,13 +166,14 @@ describe('recipes', () => {
     for (const side of [1, -1]) near(locate(finished, [side * W / 2, H - W / 2]), [0, H - W / Math.SQRT2])
   })
 
-  it("lines up the layers of Suzanne's nose, as its instructions promise", () => {
-    const stages = runRecipe(suzanneRecipe())
-    // After step five both corners meet on the centre line and the outline is a clean point.
-    for (const side of [1, -1]) near(locate(stages[5]!, [side * W / 2, 0]), [side * W / 2, 0])
-    const outside = stages[5]!.faces.flatMap(outline).filter(([x, y]) =>
-      Math.abs(x) + y > H - W / 2 + 1e-6 || Math.abs(x) > W / 2 + 1e-6)
-    expect(outside).toEqual([])
+  it('gives the long-range delta a clean 60° nose', () => {
+    const delta = runRecipe(longWindRecipe())[3]!
+    const nose: Point = [0, H - 0.065]
+    for (const [x, y] of corners(delta)) {
+      expect(Math.abs(x)).toBeLessThan((nose[1] - y) * Math.tan(Math.PI / 6) + 1e-6)
+    }
+    // Each corner's top edge lies along the other side's slanted edge.
+    for (const side of [1, -1]) near(locate(delta, [side * W / 2, nose[1]]), [-side * W / 4, nose[1] - W / 2 * Math.cos(Math.PI / 6)])
   })
 
   it('traps both corners of the Nakamura lock under the tip', () => {

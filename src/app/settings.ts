@@ -1,4 +1,5 @@
 import type { FoldedPlane } from '../bridge/plane'
+import { RECIPES } from '../fold/recipes'
 
 /** What the player changes on a plane between throws. */
 export interface Tuning {
@@ -75,5 +76,9 @@ export interface MadePlane {
 
 /** The key names the format, so a plane saved in an older one is simply not found. */
 const PLANE_KEY = 'paper-airplan:plane:2'
-export const loadPlane = () => read(PLANE_KEY) as MadePlane | null
+export function loadPlane(): MadePlane | null {
+  const made = read(PLANE_KEY) as MadePlane | null
+  // A design may have been taken out of the game since.
+  return RECIPES.some((recipe) => recipe.id === made?.recipe) ? made : null
+}
 export const savePlane = (made: MadePlane) => write(PLANE_KEY, made)
