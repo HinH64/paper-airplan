@@ -1,8 +1,5 @@
-@import "../app/base.css";
-
-body { background: #0f6b66; }
-header { color: var(--paper); top: 18px; }
-#view, #view:active { cursor: default; }
+#fold-screen header { color: var(--paper); top: 18px; }
+#table, #table:active { cursor: default; }
 
 #recipes { position: fixed; top: 12px; right: 16px; display: flex; gap: 4px; }
 #recipes button { padding-inline: 14px; }
@@ -24,6 +21,6 @@ header { color: var(--paper); top: 18px; }
 .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .row button { padding-inline: 6px; box-shadow: none; background: #e4ede9; }
 #main { background: var(--sun); }
-button:disabled { opacity: 0.45; cursor: default; }
+#panel button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 380px) { #recipes button { padding-inline: 8px; } }
 @media (max-height: 480px) { #step { min-height: 24px; } }

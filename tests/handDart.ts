@@ -1,5 +1,5 @@
-import type { FlightModel, Side, Strip } from '../flight/model'
-import type { Mat3, Vec3 } from '../flight/vec'
+import type { FlightModel, Side, Strip } from '../src/flight/model'
+import type { Mat3, Vec3 } from '../src/flight/vec'
 
 /**
  * Hand-written classic dart, standing in until the folding engine can produce one.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDart } from '../src/bridge/dart'
+import { buildDart } from './handDart'
 import { apply, area, cut, distance, lineBringing, lineThrough, sideOf, type Point } from '../src/fold/geometry'
 import { record, redo, startHistory, undo } from '../src/fold/history'
 import {

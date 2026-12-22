@@ -25,6 +25,7 @@ export interface Step {
 }
 
 export interface Recipe {
+  id: string
   name: string
   steps: Step[]
 }
@@ -74,6 +75,7 @@ export function dartRecipe(width = 0.21, height = 0.297): Recipe {
     from: wingCorner, to: [0, height - distance(nose, wingCorner)], layers: 1, pivot: nose,
   }
   return {
+    id: 'dart',
     name: '經典飛鏢',
     steps: [
       centreCrease(half, height),
@@ -113,6 +115,7 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
   }
 
   return {
+    id: 'nakamura',
     name: '中村鎖',
     steps: [
       centreCrease(half, height),

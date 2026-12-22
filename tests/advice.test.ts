@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { advise } from '../src/app/advice'
-import { buildDart } from '../src/bridge/dart'
+import { buildDart } from './handDart'
 import { fly } from '../src/flight/simulate'
 
 const DEG = Math.PI / 180

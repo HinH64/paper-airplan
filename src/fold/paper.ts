@@ -145,14 +145,25 @@ export const canUnfold = (paper: Paper) => paper.before !== null
 export function unfold(paper: Paper): Paper {
   const { before } = paper
   if (!before) throw new Error('Nothing is folded')
-  // Each piece was cut from the one earlier face it lies deepest inside.
-  const parents = paper.faces.map((face) => {
-    const depths = before.faces.map((parent) => depth(parent.sheet, middleOf(face.sheet)))
+  const parents = parentsIn(before, paper)
+  const pieces = before.faces.flatMap((parent, k) => paper.faces.flatMap((face, i) =>
+    parents[i] === k ? [{ k, face: { sheet: face.sheet, move: parent.move } }] : []))
+  const { latest } = before
+  return {
+    ...before,
+    faces: pieces.map(({ face }) => face),
+    latest: latest && {
+      ...latest, moved: pieces.flatMap(({ k }, i) => (latest.moved.includes(k) ? [i] : [])),
+    },
+  }
+}
+
+/** For each face, the face of an earlier paper it was cut from: the one it lies deepest inside. */
+export function parentsIn(earlier: Paper, paper: Paper): number[] {
+  return paper.faces.map((face) => {
+    const depths = earlier.faces.map((parent) => depth(parent.sheet, middleOf(face.sheet)))
     return depths.indexOf(Math.max(...depths))
   })
-  const faces = before.faces.flatMap((parent, k) => paper.faces.flatMap((face, i): Face[] =>
-    parents[i] === k ? [{ sheet: face.sheet, move: parent.move }] : []))
-  return { ...before, faces }
 }
 
 /** Folds and opens again, leaving only a crease. */
@@ -176,8 +187,18 @@ function reposition(paper: Paper, move: Move, reversed: boolean): Paper {
     faces: reversed ? faces.reverse() : faces,
     // Opening a fold later must leave the paper the way it has since been turned.
     before: paper.before && reposition(paper.before, move, reversed),
-    latest: null,
+    latest: paper.latest && {
+      line: moveLine(paper.latest.line, move),
+      moved: reversed ? paper.latest.moved.map((i) => faces.length - 1 - i) : paper.latest.moved,
+      direction: !reversed ? paper.latest.direction : paper.latest.direction === 'over' ? 'behind' : 'over',
+    },
   }
+}
+
+function moveLine({ normal: [x, y], offset }: Line, move: Move): Line {
+  const normal: Point = [move[0] * x + move[2] * y, move[1] * x + move[3] * y]
+  const [px, py] = apply(move, [x * offset, y * offset])
+  return { normal, offset: normal[0] * px + normal[1] * py }
 }
 
 export interface Crease {

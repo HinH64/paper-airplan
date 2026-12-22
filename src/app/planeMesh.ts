@@ -1,64 +1,95 @@
 import * as THREE from 'three'
-import type { Dart, Point2 } from '../bridge/dart'
+import {
+  axesOf, clipPosition, locateOn, spanAt,
+  type FoldedPlane, type PanelName, type PanelPoint, type Setup,
+} from '../bridge/plane'
 import type { Trim } from '../flight/model'
+import { add, scale, type Vec3 } from '../flight/vec'
+import { cut } from '../fold/geometry'
 
+/** How much of the trailing edge is bent, in metres. */
 const FLAP = 0.025
-const top = new THREE.MeshStandardMaterial({ color: 0xfffdf7, roughness: 0.9, side: THREE.FrontSide })
-const underside = new THREE.MeshStandardMaterial({ color: 0xffc93c, roughness: 0.9, side: THREE.BackSide })
-const bodyPaper = new THREE.MeshStandardMaterial({ color: 0xffc93c, roughness: 0.9, side: THREE.DoubleSide })
+/** Space drawn between layers, about the thickness of paper. */
+const LAYER = 0.00012
+const paper = { roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }
+const front = new THREE.MeshStandardMaterial({ ...paper, color: 0xfffdf7, side: THREE.FrontSide })
+const back = new THREE.MeshStandardMaterial({ ...paper, color: 0xffc93c, side: THREE.BackSide })
 const crease = new THREE.LineBasicMaterial({ color: 0x17302d, transparent: true, opacity: 0.45 })
+const wire = new THREE.MeshStandardMaterial({ color: 0xe8432e, roughness: 0.35 })
 
-const mix = (a: Point2, b: Point2, t: number): Point2 =>
-  [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-
-/** Builds the dart around its centre of mass, so the group can take the simulated pose directly. */
-export function buildPlane(dart: Dart, trim: Trim): THREE.Group {
-  const group = new THREE.Group()
-  const center = new THREE.Vector3(...dart.model.centerOfMass)
-  const [nose, shoulder, corner, tail] = dart.wing as [Point2, Point2, Point2, Point2]
-
-  for (const side of [1, -1] as const) {
-    const at = (p: Point2) => new THREE.Vector3(
-      side * p[1] * Math.cos(dart.dihedral), p[1] * Math.sin(dart.dihedral), p[0],
-    ).sub(center)
-    const inner = at([tail[0] - FLAP, 0])
-    const outer = at(mix(corner, shoulder, FLAP / (corner[0] - shoulder[0])))
-    const hinge = outer.clone().sub(inner).normalize()
-    const angle = side > 0 ? -trim.right : trim.left
-    const bent = (p: Point2) => at(p).sub(inner).applyAxisAngle(hinge, angle).add(inner)
-
-    // Wound so the front face points up on both wings.
-    const add = (corners: THREE.Vector3[]) => {
-      const geometry = polygon(side > 0 ? corners : [...corners].reverse())
-      group.add(paper(geometry, top), paper(geometry, underside), outline(corners))
-    }
-    add([at(nose), inner, outer, at(shoulder)])
-    add([inner, bent(tail), bent(corner), outer])
+/** Draws the plane around its centre of mass, so the group can take the simulated pose directly. */
+export function buildPlane(plane: FoldedPlane, setup: Setup, trim: Trim, centerOfMass: Vec3): THREE.Group {
+  const triangles: number[] = []
+  const lines: number[] = []
+  for (const name of Object.keys(plane) as PanelName[]) {
+    const axes = axesOf(plane, name, setup.dihedral)
+    const { layers } = plane[name]
+    const wing = name === 'left' || name === 'right'
+    const bend = wing ? bender(layers, name === 'right' ? -trim.right : trim.left) : null
+    layers.forEach((layer, k) => {
+      // The body's layers stack outward from where its halves meet.
+      const lift = scale(axes.normal, (wing ? k : k - layers.length) * LAYER)
+      const at = (p: PanelPoint) => add(locateOn(axes, p), lift)
+      const draw = (points: Vec3[]) => points.forEach((p, i) => {
+        lines.push(...p, ...points[(i + 1) % points.length]!)
+        if (i > 1) triangles.push(...points[0]!, ...points[i - 1]!, ...p)
+      })
+      if (!bend) return draw(layer.map(at))
+      const { positive, negative } = cut(layer, bend.behind)
+      if (negative) draw(negative.map(at))
+      if (positive) draw(positive.map((p) => bend.turn(at, p)))
+    })
   }
 
-  const keel = dart.body.map((p) => new THREE.Vector3(0, p[1], p[0]).sub(center))
-  group.add(paper(polygon(keel), bodyPaper), outline(keel))
+  const group = new THREE.Group()
+  const inner = new THREE.Group()
+  inner.position.set(-centerOfMass[0], -centerOfMass[1], -centerOfMass[2])
+  group.add(inner)
+
+  const shape = new THREE.BufferGeometry()
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(triangles, 3))
+  shape.computeVertexNormals()
+  for (const material of [front, back]) {
+    const mesh = new THREE.Mesh(shape, material)
+    mesh.castShadow = true
+    inner.add(mesh)
+  }
+  const edges = new THREE.BufferGeometry()
+  edges.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3))
+  inner.add(new THREE.LineSegments(edges, crease))
+  for (let i = 0; i < setup.clips; i++) {
+    const clip = new THREE.Mesh(new THREE.TubeGeometry(CLIP_PATH, 60, 0.0005, 6), wire)
+    const [x, y, z] = clipPosition(plane, setup.clipAt)
+    clip.position.set(x + 0.0018, y + i * 0.0025, z + i * 0.004)
+    inner.add(clip)
+  }
   return group
 }
 
+/** Splits a wing along the hinge of its bent trailing edge and turns the part behind it. */
+function bender(layers: PanelPoint[][], angle: number) {
+  const reach = Math.max(...layers.flat().map((p) => p[1]))
+  const hingeAt = (out: number): PanelPoint => [(spanAt(layers, out, 1)?.[1] ?? 0) - FLAP, out]
+  const [a, b] = [hingeAt(reach * 0.05), hingeAt(reach * 0.5)]
+  const size = Math.hypot(b[0] - a[0], b[1] - a[1])
+  return {
+    behind: (p: PanelPoint) => ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / size,
+    turn(at: (p: PanelPoint) => Vec3, p: PanelPoint): Vec3 {
+      const from = new THREE.Vector3(...at(a))
+      const hinge = new THREE.Vector3(...at(b)).sub(from).normalize()
+      return new THREE.Vector3(...at(p)).sub(from).applyAxisAngle(hinge, angle).add(from).toArray()
+    },
+  }
+}
+
+/** A small clip's bent wire, lying along the body. */
+const CLIP_PATH = new THREE.CatmullRomCurve3([
+  [-9, -3], [9, -3], [12, 0], [9, 3], [-11, 3], [-14, 0.5], [-11, -2], [6, -2], [8, 0], [6, 1.8], [-7, 1.8],
+].map(([z, y]) => new THREE.Vector3(0, y! / 1000, z! / 1000)))
+
 export function disposePlane(group: THREE.Group) {
   group.traverse((object) => {
-    if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry.dispose()
+    if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) object.geometry.dispose()
   })
 }
 
-function polygon(points: THREE.Vector3[]) {
-  const geometry = new THREE.BufferGeometry().setFromPoints(points)
-  geometry.setIndex(points.slice(2).flatMap((_, i) => [0, i + 1, i + 2]))
-  geometry.computeVertexNormals()
-  return geometry
-}
-
-function paper(geometry: THREE.BufferGeometry, material: THREE.Material) {
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.castShadow = true
-  return mesh
-}
-
-const outline = (points: THREE.Vector3[]) =>
-  new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), crease)

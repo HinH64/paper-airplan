@@ -1,28 +1,38 @@
-export interface Settings {
-  /** Millimetres the centre of mass moves toward the nose. */
-  nose: number
+import type { FoldedPlane } from '../bridge/plane'
+
+/** What the player changes on a plane between throws. */
+export interface Tuning {
   /** Degrees. */
   dihedral: number
   bend: number
   /** Degrees the right trailing edge is bent beyond the left. */
   skew: number
+  clips: number
+  /** Millimetres from the nose to the clips. */
+  clipAt: number
+}
+
+export interface Settings extends Tuning {
   /** Metres per second at full pull. */
   power: number
   /** Playback speed; it does not change the physics. */
   pace: number
 }
 
-export const DEFAULTS: Settings = { nose: 0, dihedral: 10, bend: 2, skew: 0, power: 14, pace: 0.6 }
+/** A new plane starts from here, whatever the last one needed. */
+export const FRESH: Tuning = { dihedral: 10, bend: 2, skew: 0, clips: 0, clipAt: 20 }
+export const DEFAULTS: Settings = { ...FRESH, power: 14, pace: 0.6 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
 export const SLIDERS: Array<{
   key: keyof Settings; label: string; min: number; max: number; step: number; show: (n: number) => string
 }> = [
-  { key: 'nose', label: '重心', min: -40, max: 60, step: 1, show: (n) => n === 0 ? '原位' : `向${n > 0 ? '前' : '後'} ${Math.abs(n)} mm` },
   { key: 'dihedral', label: '機翼上反角', min: -20, max: 45, step: 1, show: (n) => `${signed(n)}°` },
   { key: 'bend', label: '後緣彎曲', min: -10, max: 15, step: 0.5, show: (n) => n === 0 ? '平直' : `向${n > 0 ? '上' : '下'} ${Math.abs(n)}°` },
-  { key: 'skew', label: '左右差異', min: -6, max: 6, step: 0.5, show: (n) => n === 0 ? '對稱' : `偏${n > 0 ? '右' : '左'} ${Math.abs(n)}°` },
+  { key: 'skew', label: '左右差異', min: -5, max: 5, step: 0.1, show: (n) => n === 0 ? '對稱' : `偏${n > 0 ? '右' : '左'} ${Math.abs(n).toFixed(1)}°` },
+  { key: 'clips', label: '迴紋針', min: 0, max: 3, step: 1, show: (n) => n === 0 ? '不用' : `${n} 個` },
+  { key: 'clipAt', label: '迴紋針位置', min: 10, max: 250, step: 5, show: (n) => `離機頭 ${(n / 10).toFixed(1)} 厘米` },
   { key: 'power', label: '最大擲出速度', min: 6, max: 18, step: 1, show: (n) => `${n} m/s` },
   { key: 'pace', label: '播放速度', min: 0.2, max: 1, step: 0.1, show: (n) => n === 1 ? '真實速度' : `${n.toFixed(1)} 倍` },
 ]
@@ -48,8 +58,20 @@ export function loadSettings(): Settings {
 }
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, settings)
 
-export function loadBest(): number {
-  const best = read(BEST_KEY)
+/** Each design keeps its own record. */
+export function loadBest(recipe: string): number {
+  const best = read(`${BEST_KEY}:${recipe}`)
   return typeof best === 'number' && best > 0 ? best : 0
 }
-export const saveBest = (best: number) => write(BEST_KEY, best)
+export const saveBest = (recipe: string, best: number) => write(`${BEST_KEY}:${recipe}`, best)
+
+export interface MadePlane {
+  recipe: string
+  name: string
+  plane: FoldedPlane
+}
+
+/** The key names the format, so a plane saved in an older one is simply not found. */
+const PLANE_KEY = 'paper-airplan:plane:1'
+export const loadPlane = () => read(PLANE_KEY) as MadePlane | null
+export const savePlane = (made: MadePlane) => write(PLANE_KEY, made)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDart, type DartOptions } from '../src/bridge/dart'
+import { buildDart, type DartOptions } from './handDart'
 import { fly, GRAVITY, launch, Simulator } from '../src/flight/simulate'
 import { length, rotate } from '../src/flight/vec'
 

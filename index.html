@@ -2,45 +2,66 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>摺紙飛機試飛</title>
-<meta name="claude:search" content="A 3D paper airplane throwing game in Traditional Chinese. The player pulls back and releases to throw a folded dart across a giant cutting mat, then adjusts balance, wing angle and trailing edges to fly farther. White and yellow paper plane against a coral sky with folded-paper hills. Paper plane simulator, flight physics prototype.">
+<title>摺紙飛機</title>
+<meta name="claude:search" content="A 3D paper airplane game in Traditional Chinese. The player folds a sheet step by step, dragging corners with a magnifier to make a classic dart or a Nakamura lock, then throws that same plane across a giant cutting mat. Careless folds make it veer; paper clips, wing angle and trailing edges trim it. Origami paper plane folding and flight simulator.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&family=Noto+Sans+TC:wght@400;700&display=swap">
-<link rel="stylesheet" href="/src/app/style.css">
+<link rel="stylesheet" href="/src/app/base.css">
+<link rel="stylesheet" href="/src/folding/folding.css">
+<link rel="stylesheet" href="/src/app/flying.css">
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="試飛場。向後拉再放手擲出，或用方向鍵調整角度和力度，按空白鍵擲出。"></canvas>
+<main id="fold-screen" hidden>
+  <canvas id="table" class="view" aria-label="摺紙枱面。把黑點拖到紅圈來摺紙；也可以按「幫我摺」。"></canvas>
+  <canvas id="loupe" hidden aria-hidden="true"></canvas>
+  <header><h1>摺紙飛機</h1></header>
+  <nav id="recipes" aria-label="選擇機型"></nav>
+  <section id="panel">
+    <p id="step" role="status"></p>
+    <p id="hint" role="status"></p>
+    <div class="row">
+      <button id="back" type="button">上一步</button>
+      <button id="demo" type="button">示範</button>
+      <button id="main" type="button">幫我摺</button>
+    </div>
+  </section>
+</main>
 
-<header>
-  <h1>摺紙飛機試飛</h1>
-  <p id="best"></p>
-</header>
+<main id="fly-screen" hidden>
+  <canvas id="hall" class="view" tabindex="0" aria-label="試飛場。向左拉再放手擲出，或用方向鍵調整角度和力度，按空白鍵擲出。"></canvas>
+  <header>
+    <h1 id="plane-name"></h1>
+    <p id="best"></p>
+  </header>
+  <nav id="fly-nav">
+    <button id="refold" type="button">再摺一架</button>
+    <button id="open-tune" type="button" aria-expanded="false" aria-controls="tune">調整飛機</button>
+  </nav>
+  <div id="readout" role="status"></div>
 
-<button id="open-tune" type="button" aria-expanded="false" aria-controls="tune">調整飛機</button>
+  <section id="result" hidden aria-live="polite">
+    <p id="distance"></p>
+    <dl>
+      <div><dt>滯空</dt><dd id="air-time"></dd></div>
+      <div><dt>最高</dt><dd id="max-height"></dd></div>
+      <div><dt>偏移</dt><dd id="drift"></dd></div>
+    </dl>
+    <p id="tip"></p>
+    <button id="again" type="button">再擲一次</button>
+  </section>
 
-<div id="readout" role="status"></div>
-
-<section id="result" hidden aria-live="polite">
-  <p id="distance"></p>
-  <dl>
-    <div><dt>滯空</dt><dd id="air-time"></dd></div>
-    <div><dt>最高</dt><dd id="max-height"></dd></div>
-    <div><dt>偏移</dt><dd id="drift"></dd></div>
-  </dl>
-  <p id="tip"></p>
-  <button id="again" type="button">再擲一次</button>
-</section>
-
-<form id="tune" hidden>
-  <div class="tune-head">
-    <h2>調整飛機</h2>
-    <button id="close-tune" type="button">完成</button>
-  </div>
-  <div id="sliders"></div>
-  <button id="reset" type="button">還原預設</button>
-</form>
+  <form id="tune" hidden>
+    <div class="tune-head">
+      <h2>調整飛機</h2>
+      <button id="close-tune" type="button">完成</button>
+    </div>
+    <p id="facts"></p>
+    <div id="sliders"></div>
+    <button id="reset" type="button">還原預設</button>
+  </form>
+</main>
 
 <script type="module" src="/src/app/main.ts"></script>
 </body>

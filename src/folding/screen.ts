@@ -1,6 +1,6 @@
 import { distance, type Point } from '../fold/geometry'
 import type { Paper } from '../fold/paper'
-import { dartRecipe, nakamuraRecipe } from '../fold/recipes'
+import { dartRecipe, nakamuraRecipe, type Recipe } from '../fold/recipes'
 import {
   begin, closeEnough, commit, currentStep, folded, landing, needsTurn, snap, summarize, tasks, turn,
   type Session, type Task,
@@ -8,7 +8,7 @@ import {
 import { hinge, Table } from './table'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const canvas = $<HTMLCanvasElement>('view')
+const canvas = $<HTMLCanvasElement>('table')
 const table = new Table(canvas, $<HTMLCanvasElement>('loupe'))
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -27,6 +27,9 @@ type Activity =
   | { kind: 'done' }
 let activity: Activity = { kind: 'ready' }
 let hint = ''
+let active = false
+/** Whether an earlier plane is waiting in the hall. */
+let havePlane = false
 
 function move(seconds: number, draw: (t: number) => void, then: () => void) {
   table.clearMarks()
@@ -102,6 +105,9 @@ function goBack() {
   ready()
 }
 
+/** Only a sheet with nothing done to it offers the way out to the hall. */
+const untouched = () => session.step === 0 && !session.previous
+
 function start(index: number) {
   session = begin(RECIPES[index]!)
   ready()
@@ -122,11 +128,13 @@ function updatePanel() {
     $('step').textContent = `第 ${session.step + 1} 步，共 ${session.recipe.steps.length} 步：${step.text}`
     $('hint').textContent = hint || '把黑點拖到紅圈。'
   }
-  $('main').textContent = kind === 'done' ? '再摺一架' : '幫我摺'
+  $('main').textContent = kind === 'done' ? '拿去試飛' : '幫我摺'
+  $('demo').textContent = kind === 'done' ? '再摺一架' : '示範'
+  $('back').textContent = !untouched() ? '上一步' : havePlane ? '返回試飛' : '直接試飛'
   $<HTMLButtonElement>('main').disabled = kind === 'moving' || kind === 'drag'
-  $<HTMLButtonElement>('demo').disabled = kind !== 'ready'
+  $<HTMLButtonElement>('demo').disabled = kind !== 'ready' && kind !== 'done'
   $<HTMLButtonElement>('back').disabled =
-    kind === 'moving' || kind === 'drag' || !session.previous
+    kind === 'moving' || kind === 'drag'
   RECIPES.forEach((recipe, i) =>
     $(`recipe-${i}`).setAttribute('aria-pressed', String(recipe === session.recipe)))
 }
@@ -182,17 +190,48 @@ canvas.addEventListener('pointercancel', release)
 $('recipes').innerHTML = RECIPES.map((recipe, i) =>
   `<button id="recipe-${i}" type="button">${recipe.name}</button>`).join('')
 RECIPES.forEach((_, i) => $(`recipe-${i}`).addEventListener('click', () => start(i)))
-$('back').addEventListener('click', goBack)
-$('demo').addEventListener('click', demonstrate)
-$('main').addEventListener('click', () => {
+$('demo').addEventListener('click', () => {
   if (activity.kind === 'done') start(RECIPES.indexOf(session.recipe))
-  else helpFold()
+  else demonstrate()
 })
+
+// Coming and going --------------------------------------------------------
+
+export function onFinish(go: (recipe: Recipe, paper: Paper) => void) {
+  $('main').addEventListener('click', () => {
+    if (activity.kind === 'done') go(session.recipe, session.paper)
+    else helpFold()
+  })
+}
+
+/** Leaves without folding, from the first step. */
+export function onSkip(go: (recipe: Recipe) => void) {
+  $('back').addEventListener('click', () => {
+    if (untouched() && activity.kind === 'ready') go(session.recipe)
+    else goBack()
+  })
+}
+
+export function enter(planeWaiting: boolean) {
+  havePlane = planeWaiting
+  $('fold-screen').hidden = false
+  active = true
+  if (activity.kind === 'done') start(RECIPES.indexOf(session.recipe))
+  else ready()
+  before = performance.now()
+  requestAnimationFrame(frame)
+}
+
+export function leave() {
+  active = false
+  $('fold-screen').hidden = true
+}
 
 // Loop --------------------------------------------------------------------
 
 let before = performance.now()
 function frame(now: number) {
+  if (!active) return
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000))
   before = now
   table.fit(66, $('panel').offsetHeight + 6)
@@ -231,6 +270,3 @@ Object.assign(window, { foldProgress: () => ({
     ? open().map(({ pull }) => ({ from: table.toScreen(pull.from), to: table.toScreen(pull.to) }))
     : [],
 }) })
-
-ready()
-requestAnimationFrame(frame)
