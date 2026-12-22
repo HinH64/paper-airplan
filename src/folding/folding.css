@@ -1,0 +1,29 @@
+@import "../app/base.css";
+
+body { background: #0f6b66; }
+header { color: var(--paper); top: 18px; }
+#view, #view:active { cursor: default; }
+
+#recipes { position: fixed; top: 12px; right: 16px; display: flex; gap: 4px; }
+#recipes button { padding-inline: 14px; }
+#recipes button[aria-pressed=true] { background: var(--sun); }
+
+#loupe {
+  position: fixed; top: 0; left: 0; width: 128px; height: 128px; border-radius: 50%;
+  border: 4px solid var(--ink); pointer-events: none;
+}
+
+#panel {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(560px, 100%);
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom)); background: var(--paper);
+  border-radius: 10px 10px 0 0;
+}
+#panel p { margin: 0; }
+#step { font-weight: 700; min-height: 48px; }
+#hint { min-height: 24px; margin-bottom: 10px !important; }
+.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.row button { padding-inline: 6px; box-shadow: none; background: #e4ede9; }
+#main { background: var(--sun); }
+button:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 380px) { #recipes button { padding-inline: 8px; } }
+@media (max-height: 480px) { #step { min-height: 24px; } }

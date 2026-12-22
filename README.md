@@ -2,13 +2,13 @@
 
 摺一架紙飛機，調整它，然後擲出去。飛行表現由紙的形狀計算出來。
 
-目前進度：階段 2（摺紙引擎）。完整計劃見 [docs/PLAN.md](docs/PLAN.md)。
+目前進度：階段 3（摺紙操作）。完整計劃見 [docs/PLAN.md](docs/PLAN.md)。
 
 ```bash
 npm install
-npm run dev      # 開發
+npm run dev      # 開發：/ 是試飛，/fold.html 是摺紙
 npm test         # 測試
-npm run build    # 輸出 dist/index.html 和 dist/fold-lab.html，各自是單一檔案
+npm run build    # 輸出 dist/index.html 和 dist/fold.html，各自是單一檔案
 ```
 
 ## 結構
@@ -19,6 +19,6 @@ npm run build    # 輸出 dist/index.html 和 dist/fold-lab.html，各自是單�
 | `src/bridge` | 把飛機形狀轉成 `FlightModel`，目前是手寫的飛鏢 |
 | `src/fold` | 摺紙核心：紙層、摺疊、打開、翻面、復原，以及飛鏢和中村鎖的步驟 |
 | `src/app` | Three.js 畫面、操作和介面 |
-| `src/lab` | 摺紙試驗頁（`fold-lab.html`）：觸控測試、逐步摺法、自由摺 |
+| `src/folding` | 摺紙頁（`fold.html`）：引導步驟、拖紙角、放大鏡、壓線和 3D 翻摺 |
 
 兩個核心暫時未連接，階段 4 才會用摺好的紙計算飛行數據。

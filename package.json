@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --mode fold-lab",
+    "build": "tsc --noEmit && vite build && vite build --mode fold",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

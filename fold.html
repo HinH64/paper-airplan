@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>摺紙飛機摺法</title>
+<meta name="claude:search" content="A guided 3D paper-folding game in Traditional Chinese. The player drags the corners of a white and yellow sheet onto red targets with a magnifier, rubs each crease flat, and folds a classic dart or a Nakamura lock step by step on a teal cutting mat. Origami paper airplane tutorial and simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<link rel="stylesheet" href="/src/folding/folding.css">
+</head>
+<body>
+<canvas id="view" aria-label="摺紙枱面。把黑點拖到紅圈來摺紙；也可以按「幫我摺」。"></canvas>
+<canvas id="loupe" hidden aria-hidden="true"></canvas>
+
+<header><h1>摺紙飛機</h1></header>
+<nav id="recipes" aria-label="選擇機型"></nav>
+
+<section id="panel">
+  <p id="step" role="status"></p>
+  <p id="hint" role="status"></p>
+  <div class="row">
+    <button id="back" type="button">上一步</button>
+    <button id="demo" type="button">示範</button>
+    <button id="main" type="button">幫我摺</button>
+  </div>
+</section>
+
+<script type="module" src="/src/folding/main.ts"></script>
+</body>
+</html>

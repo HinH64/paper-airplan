@@ -61,7 +61,9 @@ export function tasks(session: Session): Task[] {
     if (session.made.includes(index)) return []
     const exact = exactPulls(session.recipe)[session.step]![index]!
     const from = realCorner(session.paper, pull.from, exact.corner)
-    return [{ index, pull: { ...pull, from }, exact }]
+    const task = { index, pull: { ...pull, from }, exact }
+    // A corner held by its pivot can only reach the target's direction, not always its distance.
+    return [{ ...task, pull: { ...task.pull, to: landing(task, pull.to) } }]
   })
 }
 

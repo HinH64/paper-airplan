@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { matTexture } from './matTexture'
 
 const HORIZON = 0xffc9a3
 const MAT_WIDTH = 24
@@ -46,31 +47,7 @@ function sky() {
 }
 
 function floor(anisotropy: number) {
-  const size = 512
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const pen = canvas.getContext('2d')!
-  pen.fillStyle = '#0f6b66'
-  pen.fillRect(0, 0, size, size)
-  // One tile is a metre: fine lines every 10 cm, a heavy one around the edge.
-  pen.strokeStyle = '#ffffff24'
-  pen.lineWidth = 2
-  for (let i = 1; i < 10; i++) {
-    const at = (i / 10) * size
-    pen.beginPath()
-    pen.moveTo(at, 0); pen.lineTo(at, size)
-    pen.moveTo(0, at); pen.lineTo(size, at)
-    pen.stroke()
-  }
-  pen.strokeStyle = '#ffffff90'
-  pen.lineWidth = 8
-  pen.strokeRect(0, 0, size, size)
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(MAT_WIDTH, MAT_LENGTH)
-  texture.anisotropy = anisotropy
+  const texture = matTexture(MAT_WIDTH, MAT_LENGTH, anisotropy)
   const mat = new THREE.Mesh(
     new THREE.PlaneGeometry(MAT_WIDTH, MAT_LENGTH),
     new THREE.MeshStandardMaterial({ map: texture, roughness: 1 }),
