@@ -3,6 +3,8 @@ import type { Point } from '../fold/geometry'
 import type { Paper } from '../fold/paper'
 import type { Bench, Button, Panel, Shell } from './bench'
 import { guidedBench } from './guided'
+import { inventBench } from './invent'
+import { Preview } from './preview'
 import { Table } from './table'
 import { workshopBench } from './workshop'
 
@@ -22,6 +24,7 @@ let skip: (craft: Craft, readymade: () => Paper) => void = () => {}
 
 const shell: Shell = {
   table,
+  preview: new Preview(),
   animate(seconds, draw, then) {
     table.clearMarks()
     animation = { seconds: calm.matches ? 0 : seconds, time: 0, draw, then }
@@ -41,24 +44,40 @@ const shell: Shell = {
   calm: () => calm.matches,
 }
 
-const benches: Bench[] = [...RECIPES.map((recipe) => guidedBench(recipe, shell)), workshopBench(shell)]
+const benches: Bench[] = [...RECIPES.map((recipe) => guidedBench(recipe, shell)), workshopBench(shell), inventBench(shell)]
 let bench = benches[0]!
 
-const BUTTONS = ['back', 'demo', 'main'] as const
+/** Each button on the page and what it stands for on the current panel. */
+const BUTTONS: Record<string, () => Button | undefined> = {
+  back: () => panel?.back,
+  demo: () => panel?.demo,
+  'tool-0': () => panel?.tools?.[0],
+  'tool-1': () => panel?.tools?.[1],
+  'tool-2': () => panel?.tools?.[2],
+  main: () => panel?.main,
+}
 function showButtons() {
-  for (const id of BUTTONS) {
-    const { label, act }: Button = panel?.[id] ?? { label: '', act: null }
-    $(id).textContent = label
-    $<HTMLButtonElement>(id).disabled = !act || animation !== null || pointer !== null
+  for (const [id, find] of Object.entries(BUTTONS)) {
+    const button = $<HTMLButtonElement>(id)
+    const shown = find()
+    button.hidden = !shown
+    if (!shown) continue
+    button.textContent = shown.label
+    button.disabled = !shown.act || animation !== null || pointer !== null
+    if (shown.on === undefined) button.removeAttribute('aria-pressed')
+    else button.setAttribute('aria-pressed', String(shown.on))
   }
 }
-for (const id of BUTTONS) $(id).addEventListener('click', () => { if (!animation) panel?.[id].act?.() })
+for (const [id, find] of Object.entries(BUTTONS)) {
+  $(id).addEventListener('click', () => { if (!animation) find()?.act?.() })
+}
 
 function choose(next: Bench) {
   bench = next
   animation = null
   table.setScraps([], 0)
-  $('bench').hidden = bench !== benches.at(-1)
+  table.setSheet(false)
+  $('bench').hidden = !bench.previews
   benches.forEach((each, i) => $(`craft-${i}`).setAttribute('aria-pressed', String(each === bench)))
 }
 
@@ -122,6 +141,7 @@ function frame(now: number) {
   before = now
   table.fit(66, $('panel').offsetHeight + 6)
 
+  if (bench.previews) shell.preview.draw(table)
   let magnify: Point | null = null
   if (animation) {
     const { seconds, draw, then } = animation

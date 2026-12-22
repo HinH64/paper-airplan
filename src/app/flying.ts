@@ -2,9 +2,8 @@ import * as THREE from 'three'
 import { describe, flightModel, type Setup } from '../bridge/plane'
 import type { FlightModel, Trim } from '../flight/model'
 import { launch, measure, Simulator, STEP, type FlightResult, type FlightState } from '../flight/simulate'
-import { DELTA } from '../fold/delta'
 import { advise } from './advice'
-import { GOALS, judge, place } from './goals'
+import { aims, GOALS, judge, place } from './goals'
 import { buildPlane, disposePlane } from './planeMesh'
 import {
   defaultSettings, freshTuning, loadBest, loadGoal, loadSettings, saveBest, saveGoal, saveSettings, SLIDERS, type MadePlane,
@@ -93,8 +92,8 @@ function showBest() {
 }
 
 let goalIndex = loadGoal() % GOALS.length
-/** The circle to land in. Only the design the player shapes has something to aim it at so far. */
-const goal = () => (made.recipe === DELTA.id ? GOALS[goalIndex]! : null)
+/** The circle to land in. Only planes of the player's own shape have something to aim at so far. */
+const goal = () => (aims(made.recipe) ? GOALS[goalIndex]! : null)
 
 function showGoal() {
   const now = goal()

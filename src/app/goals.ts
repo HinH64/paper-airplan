@@ -1,4 +1,6 @@
 import type { FlightResult } from '../flight/simulate'
+import { DELTA } from '../fold/delta'
+import { FREE } from '../fold/free'
 
 /** A circle on the gym floor to land in. All in metres. */
 export interface Goal {
@@ -16,6 +18,8 @@ export const GOALS: readonly Goal[] = [
   { distance: 10, side: -2, radius: 1.2 },
   { distance: 14, side: 2.5, radius: 1 },
 ]
+
+export const aims = (craft: string) => craft === DELTA.id || craft === FREE.id
 
 export const place = ({ distance, side }: Goal) =>
   `${distance} 米${side === 0 ? '正中' : `，偏${side > 0 ? '右' : '左'} ${Math.abs(side)} 米`}`

@@ -15,6 +15,8 @@ const RED = 0xe8432e
 const INK = 0x17302d
 /** Room around the sheet, including a dart wing that hangs below its bottom edge. */
 const EDGES: Array<[number, number]> = [[-0.118, 0.305], [0.118, 0.305], [-0.118, -0.02], [0.118, -0.02]]
+/** The same around a sheet lying on its long side. */
+const WIDE: typeof EDGES = [[-0.16, 0.22], [0.16, 0.22], [-0.16, -0.02], [0.16, -0.02]]
 const LOUPE = 128
 const ZOOM = 2.5
 
@@ -46,6 +48,7 @@ export class Table {
   private readonly sharpness: Sharpness
   private readonly path: Line2
   private readonly scraps = new THREE.Group()
+  private wide = false
   private lift = 0
   private seen = ''
 
@@ -81,7 +84,7 @@ export class Table {
     this.path = new Line2(new LineGeometry(), PATHS.choice)
     this.path.renderOrder = 9
     this.path.frustumCulled = false
-    this.handles = [0, 1].map(() => {
+    this.handles = Array.from({ length: 40 }, () => {
       const group = new THREE.Group()
       group.add(
         marker(new THREE.CircleGeometry(0.0052, 32), 0xfffdf7),
@@ -116,22 +119,27 @@ export class Table {
     this.seen = ''
   }
 
+  /** Says which way the sheet lies, for the next `fit`. */
+  setSheet(wide: boolean) {
+    this.wide = wide
+  }
+
   /** Fits the sheet between the header and the panel. */
   fit(top: number, bottom: number) {
     const { clientWidth: w, clientHeight: h } = this.canvas
-    const state = [w, h, top, bottom].join()
+    const state = [w, h, top, bottom, this.wide].join()
     if (!w || !h || state === this.seen) return
     this.seen = state
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.clearViewOffset()
     const room = h - top - bottom
-    const middle = new THREE.Vector3(0, 0.1425, 0)
+    const middle = new THREE.Vector3(0, this.wide ? 0.1 : 0.1425, 0)
     for (let distance = 0.4; distance < 4; distance *= 1.02) {
       this.camera.position.set(0, middle.y - 0.24 * distance, 0.97 * distance)
       this.camera.lookAt(middle)
       this.camera.updateMatrixWorld()
-      const fits = EDGES.every(([x, y]) => {
+      const fits = (this.wide ? WIDE : EDGES).every(([x, y]) => {
         const p = new THREE.Vector3(x, y, 0).project(this.camera)
         return Math.abs(p.x) < 1 && Math.abs(p.y) < room / h
       })
@@ -239,9 +247,11 @@ export class Table {
     SCRAP.opacity = 1 - t
   }
 
-  setHandles(points: Point[]) {
+  /** Dots to drag. `small` ones come after the others. */
+  setHandles(points: Point[], small: Point[] = []) {
     this.handles.forEach((handle, i) => {
-      const at = points[i]
+      const at = points[i] ?? small[i - points.length]
+      handle.scale.setScalar(i < points.length ? 1 : 0.65)
       handle.visible = Boolean(at)
       if (at) handle.position.set(at[0], at[1], MARK)
     })

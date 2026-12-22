@@ -2,22 +2,20 @@ import { readPlane } from '../bridge/plane'
 import { loadDesign, saveDesign } from '../app/settings'
 import { sound } from '../app/sound'
 import {
-  build, choices, corner, DELTA, landing, LIMITS, readStroke, STANDARD, type Design, type Size,
+  build, choices, corner, DELTA, landing, LIMITS, STANDARD, type Design, type Size,
 } from '../fold/delta'
 import { distance, type Point } from '../fold/geometry'
 import { snip, type Paper } from '../fold/paper'
-import { between, hintAt, REACH, springing, type Bench, type Button, type Shell } from './bench'
-import { judge, usable } from './judge'
-import { MiniPlane } from './mini'
+import { readStroke } from '../fold/scissors'
+import { between, centimetres, hintAt, REACH, springing, turnOverThen, type Bench, type Button, type Shell } from './bench'
+import { usable } from './judge'
 import { hinge } from './table'
 
-const DEG = Math.PI / 180
 type Phase = Size | 'cut' | 'done'
 
 /** Metres a finger may stray from the red line and still choose a point on it. */
 const STRAY = 0.05
 
-const centimetres = (metres: number) => `${(metres * 100).toFixed(1)} 厘米`
 const QUESTIONS: Record<Size, { ask: string; tell: (value: number) => string }> = {
   band: { ask: '頂邊摺下多少？', tell: (v) => `摺下 ${centimetres(v)}。愈多，機頭愈重。` },
   lean: { ask: '機頭要多尖？', tell: (v) => `每邊 ${v}°。愈尖愈快，愈闊愈飄。` },
@@ -27,7 +25,6 @@ const QUESTIONS: Record<Size, { ask: string; tell: (value: number) => string }> 
 /** Folding our own design, where every fold is a choice and scissors are allowed. */
 export function workshopBench(shell: Shell): Bench {
   const { table } = shell
-  const mini = new MiniPlane(document.getElementById('mini') as HTMLCanvasElement)
   let design: Design = STANDARD
   let stages = build(design)
   let last = usable(loadDesign())
@@ -62,20 +59,7 @@ export function workshopBench(shell: Shell): Bench {
 
   // Panel -----------------------------------------------------------------
 
-  function preview() {
-    const plane = readPlane(stages.finished, DELTA.grams)
-    mini.set(plane, DELTA.bend * DEG)
-    const { cruise, stability, span } = judge(plane)
-    const mark = (id: string, share: number) => {
-      document.getElementById(id)!.style.left = `${Math.min(1, Math.max(0, share)) * 100}%`
-    }
-    mark('pace-mark', cruise === null ? 0 : (cruise - 3) / 10)
-    mark('steady-mark', stability / 0.24)
-    const trimmed = stages.cut.trimmed * 1e4
-    document.getElementById('figures')!.textContent = stability < 0.03 || cruise === null
-      ? '太不穩定，很可能會翻筋斗。'
-      : `翼展 ${centimetres(span)}${trimmed > 0 ? `，剪走 ${trimmed.toFixed(0)} 平方厘米` : ''}`
-  }
+  const preview = () => shell.preview.show(readPlane(stages.finished, DELTA.grams), DELTA.bend, stages.cut.trimmed)
 
   function showPanel() {
     if (phase === 'done') {
@@ -141,15 +125,8 @@ export function workshopBench(shell: Shell): Bench {
     }
   }
 
-  function turnOverThen(paper: Paper, next: Paper, then: () => void) {
-    sound.turn()
-    shell.animate(0.65, (t) => table.show({ ...paper, latest: null }, Math.PI, t), () => {
-      sound.fold()
-      shell.animate(0.6, (t) => table.show(next, Math.PI * t), then)
-    })
-  }
-  const halve = () => turnOverThen(stages.cornered, stages.halved, () => { phase = 'cut'; ready() })
-  const foldOtherWing = () => turnOverThen(stages.oneWing, stages.finished, () => {
+  const halve = () => turnOverThen(shell, stages.cornered, stages.halved, () => { phase = 'cut'; ready() })
+  const foldOtherWing = () => turnOverThen(shell, stages.oneWing, stages.finished, () => {
     phase = 'done'
     ready()
     sound.finished()
@@ -205,6 +182,7 @@ export function workshopBench(shell: Shell): Bench {
 
   return {
     craft: DELTA,
+    previews: true,
     start,
     resume() {
       if (phase === 'done') return start()
@@ -261,7 +239,6 @@ export function workshopBench(shell: Shell): Bench {
       else fold(phase, value, false)
     },
     frame(now) {
-      mini.draw(table)
       if (phase === 'cut' || phase === 'done') return stroke?.at(-1) ?? null
       const from = corner(phase, design, stages.cut)
       if (drag) {

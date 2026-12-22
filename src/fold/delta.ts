@@ -1,8 +1,9 @@
 import {
-  apply, area, distance, lineBringing, lineThrough, reflection, sideOf, type Line, type Point,
+  apply, lineBringing, lineThrough, reflection, type Line, type Point,
 } from './geometry'
-import { crease, fold, newSheet, outline, parentsIn, snip, turnOver, type Paper } from './paper'
+import { crease, fold, newSheet, snip, type Paper } from './paper'
 import type { Craft } from './recipes'
+import { foldWings, halve, wingCorner } from './wings'
 
 /**
  * Our own long-distance design: a delta whose sizes the player chooses. A folded band and two
@@ -68,20 +69,9 @@ export function build(design: Design): Stages {
   const corner: Point = [HALF, noseOf(design)[1]]
   const oneCorner = pull(banded, corner, landing('lean', design))
   const cornered = pull(oneCorner, mirror(corner), mirror(landing('lean', design)))
-  const halved = pull(turnOver(cornered), [HALF, 0], [-HALF, 0])
+  const { halved } = halve(cornered)
   const cut = design.cuts.reduce((paper, lines) => snip(paper, lines).paper, halved)
-
-  // Each wing is one half of the paper, in as many parts as the scissors left.
-  const line = wingCrease(design)
-  const half = cut.latest!.moved
-  const oneWing = fold(cut, { line, grab: wingCorner(cut), layers: half })
-  const turned = turnOver(oneWing)
-  const other = parentsIn(cut, turned).flatMap((parent, i) => (half.includes(parent) ? [] : [i]))
-  const finished = fold(turned, {
-    line: { normal: mirror(line.normal), offset: line.offset },
-    grab: mirror(wingCorner(cut)),
-    layers: other,
-  })
+  const { oneWing, finished } = foldWings(cut, wingCrease(design))
   return { sheet, banded, oneCorner, cornered, halved, cut, oneWing, finished }
 }
 
@@ -89,13 +79,6 @@ function wingCrease(design: Design): Line {
   const nose = noseOf(design)
   const start: Point = [-FRONT, nose[1] - FRONT / Math.tan(design.lean * Math.PI / 180)]
   return lineThrough(start, [-design.tail, 0], [-HALF, 0])
-}
-
-/** The corner of the paper farthest from the spine, lowest first: what a hand would take. */
-function wingCorner(cut: Paper): Point {
-  const points = cut.latest!.moved.flatMap((i) => outline(cut.faces[i]!))
-  const reach = Math.min(...points.map((p) => p[0]))
-  return points.filter((p) => p[0] < reach + 0.001).reduce((low, p) => (p[1] < low[1] ? p : low))
 }
 
 /** The corner the player drags to choose a size, as the paper lies before that fold. */
@@ -123,36 +106,4 @@ export function choices(size: Size, design: Design, cut: Paper): Array<{ value: 
     const value = min + i * step
     return { value, at: landing(size, { ...design, [size]: value }, cut) }
   })
-}
-
-/** A stroke needs at least this length, in metres, to count as a cut. */
-const SHORTEST = 0.012
-
-/**
- * Turns a drawn stroke into a cut: a straight one trims off the smaller side, a bent one takes
- * out the wedge inside its bend. Null when it does not cut anything.
- */
-export function readStroke(paper: Paper, stroke: readonly Point[]): Line[] | null {
-  const [from, to] = [stroke[0], stroke.at(-1)]
-  if (!from || !to) return null
-  const chord = distance(from, to)
-  const away = (p: Point) => chord < 1e-4 ? distance(from, p)
-    : Math.abs(sideOf(lineThrough(from, to, [from[0] + 1, from[1] + 1.234]), p))
-  const bend = stroke.reduce((best, p) => (away(p) > away(best) ? p : best), from)
-  if (Math.max(chord, away(bend)) < SHORTEST) return null
-
-  let lines: Line[]
-  if (away(bend) > 0.22 * chord && away(bend) > 0.005) {
-    if (chord < 0.003) return null
-    lines = [lineThrough(bend, from, to), lineThrough(bend, to, from)]
-  } else {
-    const line = lineThrough(from, to, [from[0] + 1, from[1] + 1.234])
-    const other: Line = { normal: [-line.normal[0], -line.normal[1]], offset: -line.offset }
-    const taken = (side: Line) => snip(paper, [side]).paper.trimmed
-    const inside = paper.faces.flatMap(outline).map((p) => sideOf(line, p))
-    if (Math.max(...inside) < 1e-3 || Math.min(...inside) > -1e-3) return null
-    lines = [taken(line) < taken(other) ? line : other]
-  }
-  const removed = snip(paper, lines).scraps.reduce((sum, shape) => sum + area(shape), 0)
-  return removed > 5e-6 ? lines : null
 }

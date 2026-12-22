@@ -199,6 +199,8 @@ export function flightModel(plane: FoldedPlane, setup: Setup): FlightModel {
   }
   const size = (list: Slice[]) => list.reduce((sum, s) => sum + s.chord * s.width, 0)
   const height = (list: Slice[]) => {
+    // Scissors can take a whole wing.
+    if (!list.length) return 0
     const outs = list.map((s) => s.out)
     return Math.max(...outs) - Math.min(...outs) + (list[0]?.width ?? 0)
   }

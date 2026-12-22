@@ -1,25 +1,32 @@
 import type { Point } from '../fold/geometry'
 import type { Paper } from '../fold/paper'
 import type { Craft } from '../fold/recipes'
+import type { Preview } from './preview'
+import { sound } from '../app/sound'
 import type { Table } from './table'
 
 export interface Button {
   label: string
   /** Null while there is nothing for it to do. */
   act: (() => void) | null
+  /** Set on a switch: whether it is on. */
+  on?: boolean
 }
 
 export interface Panel {
   step: string
   hint: string
   back: Button
-  demo: Button
+  /** Between the first and the last button; no more than three. */
+  tools?: Button[]
+  demo?: Button
   main: Button
 }
 
 /** What the folding screen offers whichever way of folding is on the table. */
 export interface Shell {
   table: Table
+  preview: Preview
   /** Plays an animation, with all input off, then goes on. `draw` gets 0 to 1, eased. */
   animate(seconds: number, draw: (t: number) => void, then: () => void): void
   setPanel(panel: Panel): void
@@ -33,6 +40,8 @@ export interface Shell {
 /** One way of folding a design. Points from the pointer are in screen pixels. */
 export interface Bench {
   craft: Craft
+  /** Whether it shows how the finished plane will look and fly. */
+  previews: boolean
   /** Lays out a fresh sheet. */
   start(): void
   /** Shows the sheet again after a visit to the hall. */
@@ -62,3 +71,15 @@ export function hintAt(now: number) {
 /** Radians a fresh fold springs up before it settles flat. */
 const SPRING = 0.45
 export const springing = (t: number) => Math.PI - SPRING * Math.sin(Math.PI * t)
+
+/** Turns the paper over and then makes its next fold. */
+export function turnOverThen(shell: Shell, paper: Paper, next: Paper, then: () => void) {
+  const { table } = shell
+  sound.turn()
+  shell.animate(0.65, (t) => table.show({ ...paper, latest: null }, Math.PI, t), () => {
+    sound.fold()
+    shell.animate(0.6, (t) => table.show(next, Math.PI * t), then)
+  })
+}
+
+export const centimetres = (metres: number) => `${(metres * 100).toFixed(1)} 厘米`

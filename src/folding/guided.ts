@@ -117,6 +117,7 @@ export function guidedBench(recipe: Recipe, shell: Shell): Bench {
 
   return {
     craft: recipe,
+    previews: false,
     start,
     resume: () => (currentStep(session) ? ready() : start()),
     down(at) {

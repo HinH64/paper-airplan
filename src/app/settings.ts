@@ -1,6 +1,7 @@
 import type { FoldedPlane } from '../bridge/plane'
 import { CRAFTS } from '../fold/crafts'
 import type { Design } from '../fold/delta'
+import type { Invention } from '../fold/free'
 
 /** What the player changes on a plane between throws. */
 export interface Tuning {
@@ -88,6 +89,10 @@ export const savePlane = (made: MadePlane) => write(PLANE_KEY, made)
 const DESIGN_KEY = 'paper-airplan:design:1'
 export const loadDesign = () => read(DESIGN_KEY) as Design | null
 export const saveDesign = (design: Design) => write(DESIGN_KEY, design)
+
+const INVENTION_KEY = 'paper-airplan:invention:1'
+export const loadInvention = () => read(INVENTION_KEY) as Invention | null
+export const saveInvention = (invention: Invention) => write(INVENTION_KEY, invention)
 
 const GOAL_KEY = 'paper-airplan:goal'
 export function loadGoal(): number {

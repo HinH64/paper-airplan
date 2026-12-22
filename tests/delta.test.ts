@@ -4,10 +4,11 @@ import { flightModel, readPlane } from '../src/bridge/plane'
 import { character } from '../src/flight/character'
 import { fly } from '../src/flight/simulate'
 import {
-  build, choices, corner, DELTA, landing, LIMITS, readStroke, STANDARD, type Design, type Size,
+  build, choices, corner, DELTA, landing, LIMITS, STANDARD, type Design, type Size,
 } from '../src/fold/delta'
 import { distance, uncovered, type Point } from '../src/fold/geometry'
 import { defects, outline } from '../src/fold/paper'
+import { readStroke } from '../src/fold/scissors'
 import { usable } from '../src/folding/judge'
 
 const DEG = Math.PI / 180
