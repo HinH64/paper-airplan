@@ -1,5 +1,5 @@
 import { readPlane } from '../bridge/plane'
-import { runRecipe, type Recipe } from '../fold/recipes'
+import type { Craft } from '../fold/recipes'
 import type { Paper } from '../fold/paper'
 import * as folding from '../folding/screen'
 import * as flying from './flying'
@@ -9,9 +9,9 @@ import { wireMuteButtons } from './sound'
 /** The game's loop: fold a plane, tune and throw it, then fold another. */
 let made = loadPlane()
 
-function fly(recipe: Recipe, paper: Paper) {
+function fly(craft: Craft, paper: Paper) {
   made = {
-    recipe: recipe.id, name: recipe.name, bend: recipe.bend, plane: readPlane(paper, recipe.grams),
+    recipe: craft.id, name: craft.name, bend: craft.bend, plane: readPlane(paper, craft.grams),
   }
   savePlane(made)
   folding.leave()
@@ -20,8 +20,8 @@ function fly(recipe: Recipe, paper: Paper) {
 
 wireMuteButtons()
 folding.onFinish(fly)
-folding.onSkip((recipe) => {
-  if (!made) return fly(recipe, runRecipe(recipe).at(-1)!)
+folding.onSkip((craft, readymade) => {
+  if (!made) return fly(craft, readymade())
   folding.leave()
   flying.enter(made, false)
 })

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>摺紙飛機</title>
-<meta name="claude:search" content="A 3D paper airplane game in Traditional Chinese. The player folds a sheet step by step, dragging corners with a magnifier to make a classic dart, a Nakamura lock or a long-range delta, then throws that same plane down a school gym. Careless folds make it veer; paper clips, wing angle and trailing edges trim it. Origami paper plane folding and flight simulator.">
+<meta name="claude:search" content="A 3D paper airplane game in Traditional Chinese. The player folds a sheet step by step, dragging corners with a magnifier to make a classic dart, a Nakamura lock or a delta of the player's own sizes, trimmed with scissors, then throws that same plane down a school gym, aiming at circles on the floor. Careless folds make it veer; paper clips, wing angle and trailing edges trim it. Origami paper plane folding and flight simulator.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,6 +22,14 @@
     <button class="mute" type="button" aria-label="聲音" aria-pressed="true"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="waves" d="M16 9q2.500 3 0 6M18.500 6.500q4.500 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M16 9.500l5 5M21 9.500l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <p id="step" role="status"></p>
     <p id="hint" role="status"></p>
+    <div id="bench" hidden>
+      <canvas id="mini" aria-label="完成後的樣子"></canvas>
+      <div>
+        <div class="meter"><span>輕輕擲</span><i><b id="pace-mark"></b></i><span>用力擲</span></div>
+        <div class="meter"><span>靈活</span><i><b id="steady-mark"></b></i><span>穩定</span></div>
+        <p id="figures"></p>
+      </div>
+    </div>
     <div class="row">
       <button id="back" type="button">上一步</button>
       <button id="demo" type="button">示範</button>
@@ -41,6 +49,7 @@
     <button id="open-tune" type="button" aria-expanded="false" aria-controls="tune">調整飛機</button>
     <button class="mute" type="button" aria-label="聲音" aria-pressed="true"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="waves" d="M16 9q2.500 3 0 6M18.500 6.500q4.500 5.500 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M16 9.500l5 5M21 9.500l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
   </nav>
+  <p id="goal" hidden></p>
   <div id="readout" role="status"></div>
 
   <section id="result" hidden aria-live="polite">
@@ -50,6 +59,7 @@
       <div><dt>最高</dt><dd id="max-height"></dd></div>
       <div><dt>偏移</dt><dd id="drift"></dd></div>
     </dl>
+    <p id="verdict" hidden></p>
     <p id="earlier" hidden><span class="swatch"></span><span id="compare"></span></p>
     <p id="tip"></p>
     <button id="again" type="button">再擲一次</button>

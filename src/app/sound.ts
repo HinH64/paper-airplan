@@ -75,6 +75,13 @@ export const sound = {
   turn() { hiss({ type: 'bandpass', from: 900, to: 3000, seconds: 0.45, loudness: 0.12, q: 0.6 }) },
   /** A corner reaching its mark. */
   tick() { note(1180, 0, 0.05) },
+  /** One step along a line of choices. */
+  notch() { note(620, 0, 0.018) },
+  /** Two blades closing. */
+  snip() {
+    hiss({ type: 'highpass', from: 3500, to: 6500, seconds: 0.07, loudness: 0.22 })
+    hiss({ type: 'highpass', from: 5000, to: 2500, seconds: 0.09, loudness: 0.3, delay: 0.09 })
+  },
   /** `power` from 0 to 1. */
   throwPlane(power: number) {
     hiss({ type: 'bandpass', from: 500, to: 1300 + 900 * power, seconds: 0.34, loudness: 0.12 + 0.3 * power, q: 0.9 })

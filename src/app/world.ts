@@ -23,6 +23,8 @@ export function buildWorld(scene: THREE.Scene, anisotropy: number) {
   scene.background = new THREE.Color(AIR)
   scene.fog = new THREE.Fog(AIR, 30, 130)
   const beams = roof()
+  const target = new THREE.Group()
+  scene.add(target)
   scene.add(floor(anisotropy), courtLines(), shell(), fittings(), beams, ...markers())
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd9a58a, 1.9))
 
@@ -35,6 +37,21 @@ export function buildWorld(scene: THREE.Scene, anisotropy: number) {
   sun.shadow.bias = -0.0005
   scene.add(sun, sun.target)
   return {
+    /** Paints a circle to land in, or takes it away. */
+    setTarget(at: { distance: number; side: number; radius: number } | null) {
+      for (const ring of target.children as THREE.Mesh[]) ring.geometry.dispose()
+      target.clear()
+      if (!at) return
+      for (const [outer, color, lift] of [[1, DEEP, 0], [0.72, CREAM, 0.002], [0.42, SUN, 0.004]] as const) {
+        const ring = new THREE.Mesh(
+          new THREE.CircleGeometry(at.radius * outer, 48), new THREE.MeshBasicMaterial({ color }),
+        )
+        ring.rotation.x = -Math.PI / 2
+        ring.position.y = 0.006 + lift
+        target.add(ring)
+      }
+      target.position.set(at.side, 0, -at.distance)
+    },
     /** Clears the beams out of the way when the camera looks in from above them. */
     seenFrom(camera: THREE.Vector3) { beams.visible = camera.y < HALL.ceiling - 1.5 },
     /** Keeps the small shadow map centred on the plane. */

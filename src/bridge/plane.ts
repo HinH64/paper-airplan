@@ -1,6 +1,6 @@
 import type { FlightModel, Side, Strip } from '../flight/model'
 import { add, cross, dot, scale, sub, type Mat3, type Vec3 } from '../flight/vec'
-import { apply, area, sideOf, type Line, type Point } from '../fold/geometry'
+import { apply, area, covered, sideOf, type Line, type Point } from '../fold/geometry'
 import { parentsIn, type Paper } from '../fold/paper'
 
 /**
@@ -12,6 +12,8 @@ export type PanelPoint = readonly [along: number, out: number]
 export interface Panel {
   /** Pieces of the sheet from the lowest layer to the highest; on the body, outermost first. */
   layers: PanelPoint[][]
+  /** Edges between pieces where there is no crease to see. */
+  seams?: Array<[PanelPoint, PanelPoint]>
   /** Where the panel's crease starts, in the plane's own frame. */
   start: Vec3
   /** Radians the crease rises toward the nose. Zero unless the two wings were folded unalike. */
@@ -60,6 +62,12 @@ export function readPlane(paper: Paper, gramsPerSquareMetre = 80): FoldedPlane {
     const points = face.sheet.map((p) => apply(halved.faces[inHalved[i]!]!.move, p))
     return {
       points,
+      seams: points.flatMap((p, k): Array<[Point, Point]> => {
+        const next = (k + 1) % points.length
+        const [x, y] = [points[next]![0] - p[0], points[next]![1] - p[1]]
+        return covered(paper.seams, face.sheet[k]!, face.sheet[next]!)
+          .map(([s, t]) => [[p[0] + x * s, p[1] + y * s], [p[0] + x * t, p[1] + y * t]])
+      }),
       size: area(points),
       right: spine.moved.includes(inHalved[i]!) === movedIsRight,
       wing: paper.latest!.moved.includes(i) ? 1 : oneWing.latest!.moved.includes(inOneWing[i]!) ? 0 : null,
@@ -93,20 +101,25 @@ export function readPlane(paper: Paper, gramsPerSquareMetre = 80): FoldedPlane {
     const line = lines[side]
     const [ahead, start] = [forward[side], starts[side]]
     const index = onRight[0] === (side === 'right') ? 0 : 1
+    const own = pieces.filter((p) => p.wing === index)
+    const at = (q: Point): PanelPoint => [dot2(start, ahead) - dot2(q, ahead), sideOf(line, q)]
     return {
-      layers: pieces.filter((p) => p.wing === index).map((p) => p.points.map((q): PanelPoint =>
-        [dot2(start, ahead) - dot2(q, ahead), sideOf(line, q)])),
+      layers: own.map((p) => p.points.map(at)),
+      seams: own.flatMap((p) => p.seams.map(([a, b]): [PanelPoint, PanelPoint] => [at(a), at(b)])),
       start: [0, dot2(start, rising) - dot2(origin, rising), 0],
       incidence: Math.atan2(dot2(ahead, rising), dot2(ahead, middle)),
     }
   }
-  const body = (right: boolean): Panel => ({
-    layers: pieces.filter((p) => p.wing === null && p.right === right).map((p) =>
-      p.points.map((q): PanelPoint =>
-        [nose - dot2(q, middle), dot2(q, rising) - dot2(origin, rising)])),
-    start: [0, 0, 0],
-    incidence: 0,
-  })
+  const body = (right: boolean): Panel => {
+    const own = pieces.filter((p) => p.wing === null && p.right === right)
+    const at = (q: Point): PanelPoint => [nose - dot2(q, middle), dot2(q, rising) - dot2(origin, rising)]
+    return {
+      layers: own.map((p) => p.points.map(at)),
+      seams: own.flatMap((p) => p.seams.map(([a, b]): [PanelPoint, PanelPoint] => [at(a), at(b)])),
+      start: [0, 0, 0],
+      incidence: 0,
+    }
+  }
   return {
     sheetWeight: gramsPerSquareMetre / 1000,
     left: wing('left'), right: wing('right'), bodyLeft: body(false), bodyRight: body(true),
@@ -185,7 +198,10 @@ export function flightModel(plane: FoldedPlane, setup: Setup): FlightModel {
     body: slice([...plane.bodyLeft.layers, ...plane.bodyRight.layers], 6),
   }
   const size = (list: Slice[]) => list.reduce((sum, s) => sum + s.chord * s.width, 0)
-  const height = (list: Slice[]) => list.reduce((sum, s) => sum + s.width, 0)
+  const height = (list: Slice[]) => {
+    const outs = list.map((s) => s.out)
+    return Math.max(...outs) - Math.min(...outs) + (list[0]?.width ?? 0)
+  }
   const wingAspect = (height(cuts.left) + height(cuts.right)) ** 2 / (size(cuts.left) + size(cuts.right))
   // The wings act as an end plate, so the body works like half of a surface twice as tall.
   const bodyAspect = (2 * height(cuts.body)) ** 2 / (2 * size(cuts.body))
@@ -254,9 +270,20 @@ function slice(layers: PanelPoint[][], count: number): Slice[] {
   const width = (Math.max(...outs) - low) / count
   return Array.from({ length: count }, (_, i) => {
     const out = low + (i + 0.5) * width
-    const [front, back] = spanAt(layers, out, 1) ?? [0, 0]
-    return { front, out, chord: back - front, width }
-  })
+    return stretches(layers, out).map(([front, back]) => ({ front, out, chord: back - front, width }))
+  }).flat()
+}
+
+/** The paper met along a line parallel to the crease, in separate stretches where it is notched. */
+function stretches(layers: PanelPoint[][], out: number): Array<[number, number]> {
+  const joined: Array<[number, number]> = []
+  const each = layers.flatMap((layer) => [spanAt([layer], out, 1) ?? []].filter((s) => s.length))
+  for (const [from, to] of (each as Array<[number, number]>).sort((a, b) => a[0] - b[0])) {
+    const last = joined.at(-1)
+    if (last && from < last[1] + 1e-4) last[1] = Math.max(last[1], to)
+    else joined.push([from, to])
+  }
+  return joined.filter(([from, to]) => to - from > 0.002)
 }
 
 /** The outermost points of a panel, enough to tell when it touches the floor. */

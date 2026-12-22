@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { distance, type Point } from '../src/fold/geometry'
 import { defects, outline } from '../src/fold/paper'
-import { dartRecipe, nakamuraRecipe, runRecipe, longWindRecipe } from '../src/fold/recipes'
+import { dartRecipe, nakamuraRecipe, runRecipe } from '../src/fold/recipes'
 import {
   begin, closeEnough, commit, needsTurn, SNAP, snap, summarize, tasks, TOLERANCE, turn, type Session,
 } from '../src/folding/guide'
@@ -31,7 +31,7 @@ function play(recipe: ReturnType<typeof dartRecipe>, slip: number, next: () => n
   return session
 }
 
-const RECIPES = [['dart', dartRecipe()], ['nakamura', nakamuraRecipe()], ['long wind', longWindRecipe()]] as const
+const RECIPES = [['dart', dartRecipe()], ['nakamura', nakamuraRecipe()]] as const
 
 describe('guided folding', () => {
   it.each(RECIPES)('gives the exact %s when every fold is exact', (_, recipe) => {

@@ -5,7 +5,7 @@ import {
 } from '../bridge/plane'
 import type { Trim } from '../flight/model'
 import { add, scale, type Vec3 } from '../flight/vec'
-import { cut } from '../fold/geometry'
+import { cut, uncovered } from '../fold/geometry'
 
 /** How much of the trailing edge is bent, in metres. */
 const FLAP = 0.025
@@ -23,21 +23,24 @@ export function buildPlane(plane: FoldedPlane, setup: Setup, trim: Trim, centerO
   const lines: number[] = []
   for (const name of PANELS) {
     const axes = axesOf(plane, name, setup.dihedral)
-    const { layers } = plane[name]
+    const { layers, seams = [] } = plane[name]
     const wing = name === 'left' || name === 'right'
     const bend = wing ? bender(layers, name === 'right' ? -trim.right : trim.left) : null
     layers.forEach((layer, k) => {
       // The body's layers stack outward from where its halves meet.
       const lift = scale(axes.normal, (wing ? k : k - layers.length) * LAYER)
       const at = (p: PanelPoint) => add(locateOn(axes, p), lift)
-      const draw = (points: Vec3[]) => points.forEach((p, i) => {
-        lines.push(...p, ...points[(i + 1) % points.length]!)
+      const draw = (shape: readonly PanelPoint[], points: Vec3[]) => points.forEach((p, i) => {
+        const next = (i + 1) % points.length
+        for (const part of uncovered(seams, shape[i]!, shape[next]!)) {
+          for (const t of part) lines.push(...p.map((v, k) => v + (points[next]![k]! - v) * t))
+        }
         if (i > 1) triangles.push(...points[0]!, ...points[i - 1]!, ...p)
       })
-      if (!bend) return draw(layer.map(at))
+      if (!bend) return draw(layer, layer.map(at))
       const { positive, negative } = cut(layer, bend.behind)
-      if (negative) draw(negative.map(at))
-      if (positive) draw(positive.map((p) => bend.turn(at, p)))
+      if (negative) draw(negative, negative.map(at))
+      if (positive) draw(positive, positive.map((p) => bend.turn(at, p)))
     })
   }
 
@@ -70,7 +73,10 @@ export function buildPlane(plane: FoldedPlane, setup: Setup, trim: Trim, centerO
 function bender(layers: PanelPoint[][], angle: number) {
   const reach = Math.max(...layers.flat().map((p) => p[1]))
   const hingeAt = (out: number): PanelPoint => [(spanAt(layers, out, 1)?.[1] ?? 0) - FLAP, out]
-  const [a, b] = [hingeAt(reach * 0.05), hingeAt(reach * 0.5)]
+  const a = hingeAt(reach * 0.05)
+  // A notch pulls the edge forward, so the point farthest back shows where the edge really runs.
+  const b = [0.35, 0.5, 0.65].map((share) => hingeAt(reach * share))
+    .reduce((best, p) => ((p[0] - a[0]) / p[1] > (best[0] - a[0]) / best[1] ? p : best))
   const size = Math.hypot(b[0] - a[0], b[1] - a[1])
   return {
     behind: (p: PanelPoint) => ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / size,

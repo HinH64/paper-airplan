@@ -3,7 +3,7 @@ import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { Sharpness } from '../app/sharpness'
-import { sideOf, type Point } from '../fold/geometry'
+import { sideOf, uncovered, type Point } from '../fold/geometry'
 import { outline, type Paper } from '../fold/paper'
 import { matTexture } from './matTexture'
 
@@ -44,6 +44,8 @@ export class Table {
   private readonly handles: THREE.Group[]
   private readonly guides = new THREE.Group()
   private readonly sharpness: Sharpness
+  private readonly path: Line2
+  private readonly scraps = new THREE.Group()
   private lift = 0
   private seen = ''
 
@@ -76,6 +78,9 @@ export class Table {
     this.paper.add(...this.sides, this.edges)
     for (const object of [...this.sides, this.edges]) object.frustumCulled = false
 
+    this.path = new Line2(new LineGeometry(), PATHS.choice)
+    this.path.renderOrder = 9
+    this.path.frustumCulled = false
     this.handles = [0, 1].map(() => {
       const group = new THREE.Group()
       group.add(
@@ -94,6 +99,7 @@ export class Table {
     sun.shadow.normalBias = 0.0004
     this.scene.add(
       mat, this.paper, this.target, this.targetDot, ...this.handles, this.guides,
+      this.path, this.scraps,
       sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x9fc4bd, 1.7),
     )
     this.clearMarks()
@@ -174,7 +180,10 @@ export class Table {
     paper.faces.forEach((face, layer) => {
       const points = outline(face).map((p) => place(p, layer))
       points.forEach((p, i) => {
-        lines.push(...p, ...points[(i + 1) % points.length]!)
+        const next = (i + 1) % points.length
+        for (const part of uncovered(paper.seams, face.sheet[i]!, face.sheet[next]!)) {
+          for (const t of part) lines.push(...p.map((v, k) => v + (points[next]![k]! - v) * t))
+        }
         if (i > 1) triangles.push(...points[0]!, ...points[i - 1]!, ...p)
       })
     })
@@ -190,6 +199,7 @@ export class Table {
   clearMarks() {
     this.target.visible = this.targetDot.visible = false
     for (const handle of this.handles) handle.visible = false
+    this.path.visible = false
     this.clearGuides()
   }
 
@@ -203,6 +213,30 @@ export class Table {
     if (!at) return
     for (const mark of [this.target, this.targetDot]) mark.position.set(at[0], at[1], MARK)
     this.target.scale.setScalar(pulse)
+  }
+
+  /** A line to choose a point on, or the way the scissors will go. */
+  setPath(points: Point[] | null, kind: keyof typeof PATHS) {
+    this.path.visible = points !== null && points.length > 1
+    if (!points || !this.path.visible) return
+    this.path.geometry.dispose()
+    this.path.geometry = new LineGeometry()
+    this.path.geometry.setPositions(points.flatMap((p) => [...p, MARK]))
+    this.path.material = PATHS[kind]
+  }
+
+  /** Paper that has just been cut off, sliding away as `t` goes from 0 to 1. */
+  setScraps(shapes: ReadonlyArray<readonly Point[]>, t: number) {
+    if (this.scraps.children.length !== shapes.length) {
+      for (const scrap of this.scraps.children as THREE.Mesh[]) scrap.geometry.dispose()
+      this.scraps.clear()
+      for (const shape of shapes) {
+        const outline = new THREE.Shape(shape.map(([x, y]) => new THREE.Vector2(x, y)))
+        this.scraps.add(new THREE.Mesh(new THREE.ShapeGeometry(outline), SCRAP))
+      }
+    }
+    this.scraps.position.set(-0.05 * t, -0.03 * t, MARK)
+    SCRAP.opacity = 1 - t
   }
 
   setHandles(points: Point[]) {
@@ -233,22 +267,31 @@ export class Table {
     this.renderer.render(this.scene, this.camera)
   }
 
+  get pixelRatio() { return this.renderer.getPixelRatio() }
+
+  /**
+   * Draws another picture into a corner of the main canvas and copies it out to its own. Call
+   * before `render`, which covers the corner again.
+   */
+  drawAside(scene: THREE.Scene, camera: THREE.Camera, target: HTMLCanvasElement, w: number, h: number) {
+    this.renderer.setViewport(0, 0, w, h)
+    this.renderer.setScissor(0, 0, w, h)
+    this.renderer.setScissorTest(true)
+    this.renderer.render(scene, camera)
+    this.renderer.setScissorTest(false)
+    const { width, height } = target
+    target.getContext('2d')!.drawImage(
+      this.canvas, 0, this.canvas.height - height, width, height, 0, 0, width, height,
+    )
+    this.renderer.setViewport(0, 0, this.canvas.clientWidth, this.canvas.clientHeight)
+  }
+
   private renderLoupe([x, y]: Point) {
     const { clientWidth: w, clientHeight: h } = this.canvas
-    // Draw a close-up into a corner of the main canvas, copy it out, then let the scene cover it.
     const span = LOUPE / ZOOM
     this.magnifier.copy(this.camera, false)
     this.magnifier.setViewOffset(w, h, x - span / 2, y - span / 2 + this.lift, span, span)
-    this.renderer.setViewport(0, 0, LOUPE, LOUPE)
-    this.renderer.setScissor(0, 0, LOUPE, LOUPE)
-    this.renderer.setScissorTest(true)
-    this.renderer.render(this.scene, this.magnifier)
-    this.renderer.setScissorTest(false)
-    const size = this.loupe.width
-    this.loupe.getContext('2d')!.drawImage(
-      this.canvas, 0, this.canvas.height - size, size, size, 0, 0, size, size,
-    )
-    this.renderer.setViewport(0, 0, w, h)
+    this.drawAside(this.scene, this.magnifier, this.loupe, LOUPE, LOUPE)
 
     // Above the finger, or beside it where there is no room above.
     const above = y - LOUPE - 52
@@ -263,6 +306,12 @@ const DASHED = new LineMaterial({
   color: RED, linewidth: 3, dashed: true, dashSize: 0.006, gapSize: 0.004, depthTest: false,
 })
 const SOLID = new LineMaterial({ color: RED, linewidth: 2.5, depthTest: false })
+
+const PATHS = {
+  choice: new LineMaterial({ color: RED, linewidth: 6, transparent: true, opacity: 0.75, depthTest: false }),
+  cut: new LineMaterial({ color: INK, linewidth: 3, depthTest: false }),
+}
+const SCRAP = new THREE.MeshBasicMaterial({ color: 0xffe3a0, transparent: true, side: THREE.DoubleSide })
 
 function marker(geometry: THREE.BufferGeometry, color: number, order = 11) {
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, depthTest: false }))

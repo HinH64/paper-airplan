@@ -1,6 +1,6 @@
 import {
   apply, area, combine, contains, cut, depth, distance, isMirrored, middleOf, overlaps, reflection, sharedEdge,
-  sideOf, STAY, type Line, type Move, type Point, type Polygon,
+  sideOf, STAY, type Line, type Move, type Point, type Polygon, type Segment,
 } from './geometry'
 
 /** A flat, uncreased piece of the sheet. */
@@ -18,6 +18,13 @@ export interface Face {
 export interface Paper {
   width: number
   height: number
+  /** Square metres cut off with scissors. */
+  trimmed: number
+  /**
+   * Where faces meet on the sheet without a crease, because a notch cannot leave one convex face.
+   * Nothing should be drawn there.
+   */
+  seams: readonly Segment[]
   /** From the bottom layer to the top. */
   faces: readonly Face[]
   /** The paper as it was before the latest fold still in place, for opening it again. */
@@ -32,8 +39,11 @@ export interface Fold {
   line: Line
   /** A point on the moving side, picking the paper to pull. */
   grab: Point
-  /** How many layers to take hold of there, counted from the side being folded. */
-  layers?: number | 'all'
+  /**
+   * How many layers to take hold of there, counted from the side being folded, or exactly which
+   * faces to move, wherever they are.
+   */
+  layers?: number | 'all' | readonly number[]
   /** `over` is a valley fold toward the viewer, `behind` a mountain fold away. */
   direction?: Direction
 }
@@ -41,7 +51,7 @@ export interface Fold {
 export function newSheet(width = 0.21, height = 0.297): Paper {
   const half = width / 2
   const sheet: Polygon = [[-half, 0], [half, 0], [half, height], [-half, height]]
-  return { width, height, faces: [{ sheet, move: STAY }], before: null, latest: null }
+  return { width, height, trimmed: 0, seams: [], faces: [{ sheet, move: STAY }], before: null, latest: null }
 }
 
 /** A face's outline where it lies now. */
@@ -76,7 +86,8 @@ export function fold(paper: Paper, { line, grab, layers = 'all', direction = 'ov
     const folded = fold(turnOver(paper), {
       line: { normal: mirrored(line.normal), offset: line.offset },
       grab: mirrored(grab),
-      layers,
+      // Turning over reversed the order of the faces.
+      layers: typeof layers === 'object' ? layers.map((i) => paper.faces.length - 1 - i) : layers,
     })
     const count = folded.faces.length
     return {
@@ -98,8 +109,10 @@ export function fold(paper: Paper, { line, grab, layers = 'all', direction = 'ov
     : [])
 
   const held = movable.filter((piece) => contains(piece.shape, grab)).reverse()
-  const waiting = layers === 'all' ? [...movable] : held.slice(0, layers)
-  if (!held.length || !waiting.length) throw new Error('There is no paper to grab there')
+  const waiting = typeof layers === 'object' ? movable.filter((piece) => layers.includes(piece.index))
+    : layers === 'all' ? held.length ? [...movable] : []
+    : held.slice(0, layers)
+  if (!waiting.length) throw new Error('There is no paper to grab there')
 
   const moving = new Set(waiting)
   for (let piece = waiting.pop(); piece; piece = waiting.pop()) {
@@ -151,6 +164,8 @@ export function unfold(paper: Paper): Paper {
   const { latest } = before
   return {
     ...before,
+    trimmed: paper.trimmed,
+    seams: paper.seams,
     faces: pieces.map(({ face }) => face),
     latest: latest && {
       ...latest, moved: pieces.flatMap(({ k }, i) => (latest.moved.includes(k) ? [i] : [])),
@@ -201,6 +216,71 @@ function moveLine({ normal: [x, y], offset }: Line, move: Move): Line {
   return { normal, offset: normal[0] * px + normal[1] * py }
 }
 
+/**
+ * Cuts away everything on the positive side of all the lines at once, through every layer: one
+ * line trims an edge, two make a notch. Bits left hanging by nothing fall off too.
+ */
+export function snip(paper: Paper, lines: readonly Line[]): { paper: Paper; scraps: Polygon[] } {
+  const scraps: Polygon[] = []
+  const seams = [...paper.seams]
+  let kept = paper.faces.flatMap((face, from) => {
+    const rest: Array<{ from: number; face: Face }> = []
+    let inside: Polygon | null = face.sheet
+    for (const line of lines) {
+      if (!inside) break
+      const { positive, negative } = cut(inside, (p) => sideOf(line, apply(face.move, p)))
+      if (negative) rest.push({ from, face: { ...face, sheet: negative } })
+      inside = positive
+    }
+    // Lines reach past the notch they make, so leave alone any face that loses nothing.
+    if (!inside) return [{ from, face }]
+    scraps.push(outline({ ...face, sheet: inside }))
+    const [one, two] = rest
+    const seam = one && two && sharedEdge(one.face.sheet, two.face.sheet)
+    if (seam) seams.push(seam)
+    return rest
+  })
+
+  const groups = connected(kept.map(({ face }) => face))
+  const sizes = groups.map((group) => group.reduce((sum, i) => sum + area(kept[i]!.face.sheet), 0))
+  const largest = new Set(groups[sizes.indexOf(Math.max(...sizes))])
+  scraps.push(...kept.flatMap(({ face }, i) => (largest.has(i) ? [] : [outline(face)])))
+  kept = kept.filter((_, i) => largest.has(i))
+
+  const { latest } = paper
+  return {
+    scraps,
+    paper: {
+      ...paper,
+      seams,
+      faces: kept.map(({ face }) => face),
+      trimmed: paper.trimmed + scraps.reduce((sum, shape) => sum + area(shape), 0),
+      latest: latest && {
+        ...latest, moved: kept.flatMap(({ from }, i) => (latest.moved.includes(from) ? [i] : [])),
+      },
+    },
+  }
+}
+
+/** Groups of faces that are still one piece of paper. */
+function connected(faces: Face[]): number[][] {
+  const left = new Set(faces.keys())
+  const groups: number[][] = []
+  for (const start of faces.keys()) {
+    if (!left.delete(start)) continue
+    const group = [start]
+    for (const i of group) {
+      for (const k of left) {
+        if (!sharedEdge(faces[i]!.sheet, faces[k]!.sheet)) continue
+        left.delete(k)
+        group.push(k)
+      }
+    }
+    groups.push(group)
+  }
+  return groups
+}
+
 export interface Crease {
   /** On the original sheet. */
   from: Point
@@ -225,7 +305,7 @@ export function creases(paper: Paper): Crease[] {
 export function defects(paper: Paper): string[] {
   const found: string[] = []
   const total = paper.faces.reduce((sum, face) => sum + area(face.sheet), 0)
-  if (Math.abs(total - paper.width * paper.height) > 1e-7) found.push(`area is ${total}`)
+  if (Math.abs(total + paper.trimmed - paper.width * paper.height) > 1e-7) found.push(`area is ${total}`)
   paper.faces.forEach((a, i) => {
     if (area(a.sheet) < 1e-10) found.push(`face ${i} is a sliver`)
     paper.faces.slice(i + 1).forEach((b, k) => {

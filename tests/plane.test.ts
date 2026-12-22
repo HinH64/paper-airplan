@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { describe as facts, flightModel, readPlane, type Setup } from '../src/bridge/plane'
+import { describe as facts, flightModel, readPlane, type FoldedPlane, type Setup } from '../src/bridge/plane'
+import { build, DELTA, STANDARD } from '../src/fold/delta'
 import { fly } from '../src/flight/simulate'
 import type { Point } from '../src/fold/geometry'
 import { newSheet } from '../src/fold/paper'
-import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, type Recipe } from '../src/fold/recipes'
+import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, type Craft, type Recipe } from '../src/fold/recipes'
 import { begin, commit, currentStep, landing, needsTurn, tasks, turn } from '../src/folding/guide'
 import { HALL } from '../src/app/world'
 import { buildDart } from './handDart'
@@ -115,8 +116,12 @@ describe('paper clips', () => {
 })
 
 describe('the three designs, as they come', () => {
-  const throwAt = (speed: number) => Object.fromEntries(RECIPES.map((recipe) => [recipe.id,
-    fly(flightModel(planeOf(recipe), setup), { left: recipe.bend * DEG, right: recipe.bend * DEG },
+  const all: Array<[Craft, FoldedPlane]> = [
+    ...RECIPES.map((recipe): [Craft, FoldedPlane] => [recipe, planeOf(recipe)]),
+    [DELTA, readPlane(build(STANDARD).finished, DELTA.grams)],
+  ]
+  const throwAt = (speed: number) => Object.fromEntries(all.map(([recipe, plane]) => [recipe.id,
+    fly(flightModel(plane, setup), { left: recipe.bend * DEG, right: recipe.bend * DEG },
       { speed, elevation: 5 * DEG, height: 1.5 })]))
 
   it('suit different throws', () => {
@@ -130,9 +135,9 @@ describe('the three designs, as they come', () => {
   })
 
   it('stay inside the hall however they are thrown', () => {
-    for (const recipe of RECIPES) {
+    for (const [, plane] of all) {
       for (const dihedral of [0, 25]) {
-        const model = flightModel(planeOf(recipe), { ...setup, dihedral: dihedral * DEG })
+        const model = flightModel(plane, { ...setup, dihedral: dihedral * DEG })
         for (const elevation of [5, 30, 75]) for (const bend of [1, 6, 15]) for (const skew of [0, 0.6, 5]) {
           const trim = { left: (bend - skew / 2) * DEG, right: (bend + skew / 2) * DEG }
           for (const { position: [x, y, z] } of fly(model, trim, { speed: 18, elevation: elevation * DEG, height: 1.5 }).path) {

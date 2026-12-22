@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { describe, flightModel, type Setup } from '../bridge/plane'
 import type { FlightModel, Trim } from '../flight/model'
 import { launch, measure, Simulator, STEP, type FlightResult, type FlightState } from '../flight/simulate'
+import { DELTA } from '../fold/delta'
 import { advise } from './advice'
+import { GOALS, judge, place } from './goals'
 import { buildPlane, disposePlane } from './planeMesh'
 import {
-  defaultSettings, freshTuning, loadBest, loadSettings, saveBest, saveSettings, SLIDERS, type MadePlane,
+  defaultSettings, freshTuning, loadBest, loadGoal, loadSettings, saveBest, saveGoal, saveSettings, SLIDERS, type MadePlane,
 } from './settings'
 import { Sharpness } from './sharpness'
 import { sound } from './sound'
@@ -90,6 +92,17 @@ function showBest() {
   $('best').textContent = best > 0 ? `最佳 ${best.toFixed(2)} 米` : '未有紀錄'
 }
 
+let goalIndex = loadGoal() % GOALS.length
+/** The circle to land in. Only the design the player shapes has something to aim it at so far. */
+const goal = () => (made.recipe === DELTA.id ? GOALS[goalIndex]! : null)
+
+function showGoal() {
+  const now = goal()
+  world.setTarget(now)
+  $('goal').hidden = !now
+  if (now) $('goal').textContent = `第 ${goalIndex + 1} 關，共 ${GOALS.length} 關：降落在 ${place(now)}`
+}
+
 function showAim() {
   readout.textContent = pull >= MIN_PULL
     ? `${throwSpeed().toFixed(1)} m/s，${angle > 0 ? '向上' : angle < 0 ? '向下' : '水平'} ${Math.abs(Math.round(angle))}°`
@@ -109,6 +122,7 @@ function startAim() {
   sim = null
   resultCard.hidden = true
   rebuildPlane()
+  showGoal()
   showAim()
 }
 
@@ -195,7 +209,19 @@ function showResult() {
     $('compare').textContent = `上次${name} ${earlier.result.distance.toFixed(2)} 米，`
       + (Math.abs(more) < 0.05 ? '差不多遠。' : `今次${more > 0 ? '遠' : '近'}了 ${Math.abs(more).toFixed(2)} 米。`)
   }
-  $('tip').textContent = (record ? '新紀錄！' : '') + advise(result)
+  const aim = goal()
+  const verdict = aim && judge(result, aim)
+  $('verdict').hidden = !verdict
+  if (verdict) {
+    const last = goalIndex === GOALS.length - 1
+    $('verdict').textContent = verdict.text + (verdict.hit ? last ? '全部過關！' : '下一關已準備好。' : '')
+    if (verdict.hit) {
+      if (!record) sound.record()
+      goalIndex = (goalIndex + 1) % GOALS.length
+      saveGoal(goalIndex)
+    }
+  }
+  $('tip').textContent = (record ? '新紀錄！' : '') + (verdict?.hit ? '' : advise(result, verdict !== null) || verdict?.tip || '')
   resultCard.hidden = false
 }
 
@@ -234,6 +260,8 @@ function resultCamera() {
   const portrait = camera.aspect < 1
   const flown = [...path, ...(earlier?.result.path ?? [])]
   const points = [...flown.map((s) => new THREE.Vector3(...s.position)), new THREE.Vector3(0, 0, 0), plane.position]
+  const aim = goal()
+  if (aim) points.push(new THREE.Vector3(aim.side, 0, -aim.distance))
   const box = new THREE.Box3().setFromPoints(points)
   box.getCenter(wantLook)
   const direction = portrait ? new THREE.Vector3(0.75, 0.6, 1) : new THREE.Vector3(1, 0.32, 0.25)

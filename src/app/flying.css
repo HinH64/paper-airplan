@@ -2,6 +2,12 @@
 #fly-nav { position: fixed; top: 14px; right: 16px; display: flex; gap: 6px; }
 #fly-nav button { padding-inline: 14px; }
 
+#goal {
+  position: fixed; top: 104px; left: 18px; margin: 0; padding: 4px 12px; border-radius: 4px;
+  background: var(--sun); font-size: 15px; font-weight: 700; pointer-events: none;
+}
+#verdict { margin: 0 0 6px; font-weight: 700; }
+#fly-screen:has(#tune:not([hidden])) #goal { display: none; }
 #readout {
   position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: max-content; max-width: calc(100% - 32px); padding: 8px 18px; border-radius: 4px;
@@ -47,6 +53,7 @@ h2 { margin: 0; font: 700 24px/1.1 var(--title); }
 
 @media (max-width: 600px) {
   #fly-screen header { left: 8px; padding-inline: 9px; }
+  #goal { left: 8px; top: 88px; }
   #fly-nav { right: 8px; gap: 4px; }
   #fly-nav button:not(.mute) { padding-inline: 9px; }
   #tune { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 52%; }

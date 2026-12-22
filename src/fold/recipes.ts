@@ -1,4 +1,4 @@
-import { apply, distance, lineBringing, lineThrough, reflection, type Point } from './geometry'
+import { distance, lineBringing, type Point } from './geometry'
 import { crease, fold, newSheet, turnOver, type Fold, type Paper } from './paper'
 
 /** One fold: take the corner at `from` and lay it on `to`. */
@@ -25,7 +25,8 @@ export interface Step {
   pulls: Pull[]
 }
 
-export interface Recipe {
+/** What the game says about a design and how it starts out. */
+export interface Craft {
   id: string
   name: string
   /** One line on how it flies and how to throw it. */
@@ -34,6 +35,9 @@ export interface Recipe {
   grams: number
   /** Degrees of upward bend on the trailing edges that suit it, to start from. */
   bend: number
+}
+
+export interface Recipe extends Craft {
   steps: Step[]
 }
 
@@ -150,52 +154,4 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
   }
 }
 
-/**
- * Our own long-distance design: a 60° delta. A folded band and two crossed corners put the
- * weight in the nose. The sizes were chosen by flying a range of them in the simulator.
- */
-export function longWindRecipe(width = 0.21, height = 0.297): Recipe {
-  const half = width / 2
-  const band = 0.065
-  const nose: Point = [0, height - band]
-  const lean = Math.PI / 6
-  /** Folded over a 30° crease, a corner's top edge lands exactly on the other side's crease. */
-  const corner: Pull = {
-    from: [half, nose[1]],
-    to: [-half * Math.sin(lean), nose[1] - half * Math.cos(lean)],
-    pivot: nose,
-  }
-  /** Depth of the body where the wing crease leaves the leading edge, and at the tail. */
-  const front = 0.006
-  const tail = 0.03
-  const wingStart: Point = [-front, nose[1] - front / Math.tan(lean)]
-  const wingTip: Point = [-half, 0]
-  const crease = lineThrough(wingStart, [-tail, 0], wingTip)
-  const wing: Pull = {
-    from: wingTip, to: apply(reflection(crease), wingTip), layers: 1, pivot: wingStart,
-  }
-
-  return {
-    id: 'long-wind',
-    name: '長風',
-    about: '用較重的紙，用力擲飛得最遠。',
-    grams: 100,
-    bend: 1.5,
-    steps: [
-      centreCrease(half, height),
-      {
-        text: '把頂邊向下摺 6.5 厘米，加重機頭。',
-        pulls: [{ from: [half, height], to: [half, height - 2 * band], pivot: [-half, nose[1]] }],
-      },
-      {
-        text: '把兩角各摺過中線，互相交疊，角尖到紙闊的四分之一。',
-        pulls: bothSides(corner),
-      },
-      halve(half, nose),
-      { text: '把上層機翼摺下，機身尾部留 3 厘米高。', pulls: [wing] },
-      { text: '翻面，另一邊機翼照樣摺。', turnFirst: true, pulls: [mirrored(wing)] },
-    ],
-  }
-}
-
-export const RECIPES: readonly Recipe[] = [dartRecipe(), nakamuraRecipe(), longWindRecipe()]
+export const RECIPES: readonly Recipe[] = [dartRecipe(), nakamuraRecipe()]

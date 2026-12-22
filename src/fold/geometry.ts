@@ -190,3 +190,31 @@ export function sharedEdge(a: Polygon, b: Polygon): [Point, Point] | null {
   }
   return null
 }
+
+export type Segment = readonly [Point, Point]
+
+/** The stretches of the edge from p to q that lie along a segment, as shares of its length. */
+export function covered(segments: readonly Segment[], p: Point, q: Point): Array<[number, number]> {
+  const size = distance(p, q)
+  if (size < EPS) return []
+  const along: Point = [(q[0] - p[0]) / size, (q[1] - p[1]) / size]
+  return segments.flatMap((ends): Array<[number, number]> => {
+    const measured = ends.map(([x, y]) => [x - p[0], y - p[1]] as const)
+    if (measured.some(([x, y]) => Math.abs(x * along[1] - y * along[0]) > 1e-6)) return []
+    const [s, t] = measured.map(([x, y]) => (x * along[0] + y * along[1]) / size) as [number, number]
+    const [from, to] = [Math.max(0, Math.min(s, t)), Math.min(1, Math.max(s, t))]
+    return (to - from) * size > 1e-6 ? [[from, to]] : []
+  })
+}
+
+/** The rest of the edge: the parts that no segment lies along. */
+export function uncovered(segments: readonly Segment[], p: Point, q: Point): Array<[number, number]> {
+  const gaps: Array<[number, number]> = []
+  let reached = 0
+  for (const [from, to] of covered(segments, p, q).sort((a, b) => a[0] - b[0])) {
+    if (from > reached) gaps.push([reached, from])
+    reached = Math.max(reached, to)
+  }
+  if (reached < 1) gaps.push([reached, 1])
+  return gaps
+}
