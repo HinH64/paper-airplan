@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildDart } from '../src/bridge/dart'
-import { apply, area, distance, lineBringing, lineThrough, type Point } from '../src/fold/geometry'
+import { apply, area, cut, distance, lineBringing, lineThrough, sideOf, type Point } from '../src/fold/geometry'
 import { record, redo, startHistory, undo } from '../src/fold/history'
 import {
   crease, creases, defects, fold, layersAt, locate, newSheet, outline, rotatePaper, showsBack,
@@ -23,6 +23,14 @@ function random(seed: number) {
     return seed / 4294967296
   }
 }
+
+it('cuts a shape without losing or doubling any paper, even along a tiny edge', () => {
+  // The last two corners are 0.015 mm apart, on either side of the cut.
+  const shape: Point[] = [[0.105, 0.18342], [0.105, 0.297], [0.0000142, 0.297], [0.0000142, 0.296985]]
+  const line = lineThrough([0.105, 0.24987], [0.0000142, 0.296991], [0.105, 0])
+  const { positive, negative } = cut(shape, (p) => sideOf(line, p))
+  expect(area(positive!) + area(negative!)).toBeCloseTo(area(shape), 10)
+})
 
 describe('folding', () => {
   it('carries a corner exactly onto its target', () => {

@@ -5,6 +5,9 @@ export type Polygon = readonly Point[]
 /** A hundredth of a millimetre: closer than this counts as touching. */
 export const EPS = 1e-5
 
+/** Square metres. */
+const CRUMB = 1e-10
+
 export const midpoint = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -88,6 +91,7 @@ export function cut(
   })
   if (sides.every((s) => s <= 0)) return { positive: null, negative: polygon }
   if (sides.every((s) => s >= 0)) return { positive: polygon, negative: null }
+  settleTouchingEdges(sides, polygon.map(side))
 
   const positive: Point[] = []
   const negative: Point[] = []
@@ -104,7 +108,31 @@ export function cut(
       negative.push(crossing)
     }
   })
+  // A crumb is left on the larger part; moving it separately would change nothing visible.
+  if (area(positive) < CRUMB) return { positive: null, negative: polygon }
+  if (area(negative) < CRUMB) return { positive: polygon, negative: null }
   return { positive, negative }
+}
+
+/**
+ * When both ends of a short edge sit on the cut, giving both to both parts would count the
+ * paper between them twice. Only the nearest stays on the cut; the rest take their neighbour's side.
+ */
+function settleTouchingEdges(sides: number[], raw: number[]) {
+  const n = sides.length
+  const first = sides.findIndex((s) => s !== 0)
+  for (let i = 1; i < n; i++) {
+    const run: number[] = []
+    while (i < n && sides[(first + i) % n] === 0) run.push((first + i++) % n)
+    if (run.length < 2) continue
+    const before = Math.sign(sides[(run[0]! + n - 1) % n]!)
+    const after = Math.sign(sides[(run.at(-1)! + 1) % n]!)
+    const nearest = run.reduce((best, k) => Math.abs(raw[k]!) < Math.abs(raw[best]!) ? k : best)
+    const split = run.indexOf(nearest)
+    run.forEach((k, at) => {
+      if (before === after || at !== split) sides[k] = (at < split ? before : after) * EPS
+    })
+  }
 }
 
 /** Whether two convex polygons share more than an edge or a corner. */
@@ -123,12 +151,15 @@ export function overlaps(a: Polygon, b: Polygon): boolean {
   return true
 }
 
-export function contains(polygon: Polygon, p: Point): boolean {
+export const contains = (polygon: Polygon, p: Point) => depth(polygon, p) > -EPS
+
+/** Distance from a point to a convex polygon's nearest edge line, negative outside. */
+export function depth(polygon: Polygon, p: Point): number {
   const inside = middleOf(polygon)
-  return polygon.every((a, i) => {
+  return polygon.reduce((least, a, i) => {
     const b = polygon[(i + 1) % polygon.length]!
-    return distance(a, b) < EPS || sideOf(lineThrough(a, b, inside), p) > -EPS
-  })
+    return distance(a, b) < EPS ? least : Math.min(least, sideOf(lineThrough(a, b, inside), p))
+  }, Infinity)
 }
 
 /** The stretch of edge two polygons have in common, or null. */

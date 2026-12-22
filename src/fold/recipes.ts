@@ -1,13 +1,27 @@
-import { distance, lineBringing, lineThrough, type Point } from './geometry'
+import { distance, lineBringing, type Point } from './geometry'
 import { crease, fold, newSheet, turnOver, type Fold, type Paper } from './paper'
+
+/** One fold: take the corner at `from` and lay it on `to`. */
+export interface Pull {
+  from: Point
+  to: Point
+  layers?: number | 'all'
+  /** Press the crease, then open it again. */
+  open?: boolean
+  /**
+   * A point on the crease where the other hand would hold the paper. The corner swings around
+   * it, so a slip changes how far the paper turns but not where the crease starts.
+   */
+  pivot?: Point
+}
 
 export interface Step {
   /** What to do, in the player's words. */
   text: string
-  /** Folds made in this step. `open` ones are pressed and opened again. */
-  folds: Array<Fold & { open?: boolean }>
   /** Turn the paper over before folding. */
   turnFirst?: boolean
+  /** Folds of one step touch different corners, so they can be made in any order. */
+  pulls: Pull[]
 }
 
 export interface Recipe {
@@ -15,10 +29,14 @@ export interface Recipe {
   steps: Step[]
 }
 
-export function runStep(paper: Paper, step: Step): Paper {
-  const start = step.turnFirst ? turnOver(paper) : paper
-  return step.folds.reduce((now, { open, ...how }) => (open ? crease : fold)(now, how), start)
-}
+export const foldOf = ({ from, to, layers = 'all' }: Pull): Fold =>
+  ({ line: lineBringing(from, to), grab: from, layers })
+
+export const runPull = (paper: Paper, pull: Pull): Paper =>
+  (pull.open ? crease : fold)(paper, foldOf(pull))
+
+export const runStep = (paper: Paper, step: Step): Paper =>
+  step.pulls.reduce(runPull, step.turnFirst ? turnOver(paper) : paper)
 
 /** The paper before the first step and after each one. */
 export function runRecipe(recipe: Recipe, sheet = newSheet()): Paper[] {
@@ -27,45 +45,49 @@ export function runRecipe(recipe: Recipe, sheet = newSheet()): Paper[] {
   return stages
 }
 
-const drag = (from: Point, to: Point): Fold => ({ line: lineBringing(from, to), grab: from })
 const mirror = ([x, y]: Point): Point => [-x, y]
-/** The same drag on the right and on the left. */
-const bothSides = (from: Point, to: Point) => [drag(from, to), drag(mirror(from), mirror(to))]
+const mirrored = (pull: Pull): Pull => ({
+  ...pull, from: mirror(pull.from), to: mirror(pull.to), pivot: pull.pivot && mirror(pull.pivot),
+})
+const bothSides = (pull: Pull): Pull[] => [pull, mirrored(pull)]
 
-const centreCrease = (width: number, height: number): Step => ({
+const centreCrease = (half: number, height: number): Step => ({
   text: '左右對摺，壓出中線，再打開。',
-  folds: [{ ...drag([width / 2, height], [-width / 2, height]), open: true }],
+  pulls: [{ from: [half, height], to: [-half, height], open: true, pivot: [0, 0] }],
 })
 
-const HALF_AWAY: Step = {
-  text: '沿中線向後對摺，摺好的紙角留在外面。',
-  folds: [{ line: { normal: [1, 0], offset: 0 }, grab: [0.03, 0.01], direction: 'behind' }],
-}
+/** Turned over first, so the folded corners end up outside and the wings are smooth on top. */
+const halve = (half: number, nose: Point): Step => ({
+  text: '翻面，再沿中線對摺。',
+  turnFirst: true,
+  pulls: [{ from: [half, 0], to: [-half, 0], pivot: nose }],
+})
 
 /** Steps from Fold'N Fly's Basic Dart. */
 export function dartRecipe(width = 0.21, height = 0.297): Recipe {
   const half = width / 2
   const nose: Point = [0, height]
   const shoulder: Point = [half, height - half]
-  // After folding in half the plane lies left of the centre line, slanted edge outward.
-  const edge = distance(nose, shoulder) * 0.9
-  const EDGE_ANGLE = Math.PI / 8
-  const onEdge: Point = [-edge * Math.sin(EDGE_ANGLE), height - edge * Math.cos(EDGE_ANGLE)]
-  const wing: Fold = { ...drag(onEdge, [0, height - edge]), layers: 1 }
-  const otherWing: Fold = { ...drag(mirror(onEdge), [0, height - edge]), layers: 1 }
-
+  /** Where the slanted edge ends after the third step. */
+  const wingCorner: Point = [-half, height - half / Math.tan(Math.PI / 8)]
+  const wing: Pull = {
+    from: wingCorner, to: [0, height - distance(nose, wingCorner)], layers: 1, pivot: nose,
+  }
   return {
     name: '經典飛鏢',
     steps: [
-      centreCrease(width, height),
-      { text: '把上方兩角摺到中線。', folds: bothSides([half, height], [0, height - half]) },
+      centreCrease(half, height),
+      {
+        text: '把上方兩角摺到中線。',
+        pulls: bothSides({ from: [half, height], to: [0, height - half], pivot: nose }),
+      },
       {
         text: '把兩條斜邊再摺到中線。',
-        folds: bothSides(shoulder, [0, height - distance(nose, shoulder)]),
+        pulls: bothSides({ from: shoulder, to: [0, height - distance(nose, shoulder)], pivot: nose }),
       },
-      HALF_AWAY,
-      { text: '把上層機翼摺下，斜邊對齊機身底邊。', folds: [wing] },
-      { text: '翻面，另一邊機翼照樣摺。', folds: [otherWing], turnFirst: true },
+      halve(half, nose),
+      { text: '把上層機翼摺下，斜邊對齊機身底邊。', pulls: [wing] },
+      { text: '翻面，另一邊機翼照樣摺。', turnFirst: true, pulls: [mirrored(wing)] },
     ],
   }
 }
@@ -83,27 +105,31 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
   const lock = 0.0254
   /** Half the width of the blunt nose. */
   const blunt = 0.02
-  const corner: Point = [half, top]
   const meet: Point = [0, top - Math.sqrt(half * half - width * blunt)]
-  const tipUp: Fold = { ...drag(tip, [0, tip[1] + 2 * lock]), layers: 1 }
-  const wing = (side: 1 | -1): Fold => ({
-    line: lineThrough([side * blunt, 0], [side * blunt, 1], [side * half, 0]),
-    grab: [side * half * 0.95, 0.02],
-    layers: 1,
-  })
+  const tipUp: Pull = { from: tip, to: [0, tip[1] + 2 * lock], layers: 1 }
+  // The wing crease runs parallel to the spine from the corner of the nose.
+  const wing: Pull = {
+    from: [-half, 0], to: [half - 2 * blunt, 0], layers: 1, pivot: [-blunt, top],
+  }
 
   return {
     name: '中村鎖',
     steps: [
-      centreCrease(width, height),
-      { text: '把上方兩角摺到中線。', folds: bothSides([half, height], [0, height - half]) },
-      { text: '把整個尖端向下摺，摺線比三角形底邊低 1 厘米。', folds: [drag([0, height], tip)] },
-      { text: '把尖端向上摺約 2.5 厘米，壓線後再打開。', folds: [{ ...tipUp, open: true }] },
-      { text: '把上方兩角摺到中線，機頭留一段平頭。', folds: bothSides(corner, meet) },
-      { text: '把尖端沿摺痕向上摺，扣住兩角。', folds: [tipUp] },
-      HALF_AWAY,
-      { text: '把上層機翼摺下，摺線與機身平行。', folds: [wing(-1)] },
-      { text: '翻面，另一邊機翼照樣摺。', folds: [wing(1)], turnFirst: true },
+      centreCrease(half, height),
+      {
+        text: '把上方兩角摺到中線。',
+        pulls: bothSides({ from: [half, height], to: [0, height - half], pivot: [0, height] }),
+      },
+      { text: '把整個尖端向下摺到紅圈。', pulls: [{ from: [0, height], to: tip }] },
+      { text: '把尖端向上摺約 2.5 厘米，壓線後再打開。', pulls: [{ ...tipUp, open: true }] },
+      {
+        text: '把上方兩角摺到中線，機頭留一段平頭。',
+        pulls: bothSides({ from: [half, top], to: meet, pivot: [blunt, top] }),
+      },
+      { text: '把尖端沿摺痕向上摺，扣住兩角。', pulls: [tipUp] },
+      halve(half, [0, top]),
+      { text: '把上層機翼摺下，摺線與機身平行。', pulls: [wing] },
+      { text: '翻面，另一邊機翼照樣摺。', turnFirst: true, pulls: [mirrored(wing)] },
     ],
   }
 }

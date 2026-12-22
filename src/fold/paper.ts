@@ -1,5 +1,5 @@
 import {
-  apply, area, combine, contains, cut, isMirrored, middleOf, overlaps, reflection, sharedEdge,
+  apply, area, combine, contains, cut, depth, isMirrored, middleOf, overlaps, reflection, sharedEdge,
   sideOf, STAY, type Line, type Move, type Point, type Polygon,
 } from './geometry'
 
@@ -145,10 +145,13 @@ export const canUnfold = (paper: Paper) => paper.before !== null
 export function unfold(paper: Paper): Paper {
   const { before } = paper
   if (!before) throw new Error('Nothing is folded')
-  const faces = before.faces.flatMap((parent) =>
-    paper.faces
-      .filter((face) => contains(parent.sheet, middleOf(face.sheet)))
-      .map((face): Face => ({ sheet: face.sheet, move: parent.move })))
+  // Each piece was cut from the one earlier face it lies deepest inside.
+  const parents = paper.faces.map((face) => {
+    const depths = before.faces.map((parent) => depth(parent.sheet, middleOf(face.sheet)))
+    return depths.indexOf(Math.max(...depths))
+  })
+  const faces = before.faces.flatMap((parent, k) => paper.faces.flatMap((face, i): Face[] =>
+    parents[i] === k ? [{ sheet: face.sheet, move: parent.move }] : []))
   return { ...before, faces }
 }
 
@@ -209,7 +212,7 @@ export function defects(paper: Paper): string[] {
       const edge = sharedEdge(a.sheet, b.sheet)
       const torn = edge?.some((p) => {
         const [s, t] = [apply(a.move, p), apply(b.move, p)]
-        return Math.hypot(s[0] - t[0], s[1] - t[1]) > 5e-5
+        return Math.hypot(s[0] - t[0], s[1] - t[1]) > CLEARLY
       })
       if (torn) found.push(`torn between faces ${i} and ${i + 1 + k}`)
     })
@@ -232,39 +235,56 @@ function crossings(paper: Paper): string[] {
     return [{ low: i, high: i + 1 + n, ends, folded: showsBack(a) !== showsBack(b) }]
   }))
 
-  const throughJoin = joins.flatMap(({ low, high, ends: [p, q] }) =>
-    shapes.slice(low + 1, high).flatMap((shape, m) => {
-      const across = cut(shape, sideOfSegment(p, q))
-      if (!across.positive || !across.negative) return []
-      // The layer spans the join's line, but only collides where the join itself runs.
-      const spots = [0.1, 0.3, 0.5, 0.7, 0.9].map((t): Point =>
-        [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
-      return spots.some((spot) => contains(shape, spot))
-        ? [`layer ${low + 1 + m} passes through the join of ${low} and ${high}`]
-        : []
-    }))
+  /** Whether a layer reaches clearly past a point on one side of a join, not just up to it. */
+  const reaches = (face: number, [x, y]: Point, [p, q]: [Point, Point], left: boolean) => {
+    const step = (left ? CLEARLY : -CLEARLY) / Math.hypot(q[0] - p[0], q[1] - p[1])
+    return contains(shapes[face]!, [x - (q[1] - p[1]) * step, y + (q[0] - p[0]) * step])
+  }
+
+  const throughJoin = joins.flatMap(({ low, high, ends }) => {
+    const spots = [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => along(ends, t))
+    return faces.flatMap((_, k) => k > low && k < high
+      && spots.some((spot) => reaches(k, spot, ends, true) && reaches(k, spot, ends, false))
+      ? [`layer ${k} passes through the join of ${low} and ${high}`]
+      : [])
+  })
 
   const throughEachOther = joins.flatMap((one, i) => joins.slice(i + 1).flatMap((two) => {
-    if (!alongEachOther(one.ends, two.ends)) return []
-    const side = sideOfSegment(...one.ends)
-    const isLeft = (face: number) => side(middleOf(shapes[face]!)) > 0
+    const spot = middleOfOverlap(one.ends, two.ends)
+    if (!spot) return []
+    const all = [one.low, one.high, two.low, two.high]
+    const onLeft = all.map((face) => reaches(face, spot, one.ends, true))
+    const onRight = all.map((face) => reaches(face, spot, one.ends, false))
+    // A shaving too thin to reach either side has no room to collide.
+    if (all.some((_, k) => onLeft[k] === onRight[k])) return []
+    const [oneLow, , twoLow] = onLeft as [boolean, boolean, boolean, boolean]
     const between = (x: number, { low, high }: typeof one) => x > low && x < high
     let bad: boolean
     if (one.folded && two.folded) {
-      bad = isLeft(one.low) === isLeft(two.low) && between(two.low, one) !== between(two.high, one)
+      bad = oneLow === twoLow && between(two.low, one) !== between(two.high, one)
+        && two.low !== one.high && two.high !== one.low
     } else if (!one.folded && !two.folded) {
-      const [a, b] = isLeft(one.low) ? [one.low, one.high] : [one.high, one.low]
-      const [c, d] = isLeft(two.low) ? [two.low, two.high] : [two.high, two.low]
+      const [a, b] = oneLow ? [one.low, one.high] : [one.high, one.low]
+      const [c, d] = twoLow ? [two.low, two.high] : [two.high, two.low]
       bad = a < c !== b < d && a !== c && b !== d
     } else {
-      const [bent, flat] = one.folded ? [one, two] : [two, one]
-      const beside = isLeft(flat.low) === isLeft(bent.low) ? flat.low : flat.high
-      bad = between(beside, bent)
+      const [bent, bentSide, flat, flatLowSide] = one.folded
+        ? [one, oneLow, two, twoLow] as const
+        : [two, twoLow, one, oneLow] as const
+      bad = between(flatLowSide === bentSide ? flat.low : flat.high, bent)
     }
-    return bad ? [`joins ${one.low}-${one.high} and ${two.low}-${two.high} pass through each other`] : []
+    return bad
+      ? [`joins ${one.low}-${one.high} and ${two.low}-${two.high} pass through each other`]
+      : []
   }))
   return [...throughJoin, ...throughEachOther]
 }
+
+/** A tenth of a millimetre, about a sheet's thickness: paper closer than this only touches. */
+const CLEARLY = 1e-4
+
+const along = ([p, q]: [Point, Point], t: number): Point =>
+  [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
 
 /** Signed distance from the line through two points. */
 function sideOfSegment(p: Point, q: Point): (r: Point) => number {
@@ -272,11 +292,14 @@ function sideOfSegment(p: Point, q: Point): (r: Point) => number {
   return (r) => ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / size
 }
 
-/** Whether two segments lie on one line and overlap. */
-function alongEachOther([p, q]: [Point, Point], other: [Point, Point]): boolean {
-  if (other.some((r) => Math.abs(sideOfSegment(p, q)(r)) > 2e-5)) return false
+/** The middle of the stretch two segments share, or null if they are not on one line. */
+function middleOfOverlap(ends: [Point, Point], other: [Point, Point]): Point | null {
+  const [p, q] = ends
+  if (other.some((r) => Math.abs(sideOfSegment(p, q)(r)) > 2e-5)) return null
   const size = Math.hypot(q[0] - p[0], q[1] - p[1])
   const [s, t] = other.map((r) =>
     ((r[0] - p[0]) * (q[0] - p[0]) + (r[1] - p[1]) * (q[1] - p[1])) / size) as [number, number]
-  return Math.min(size, Math.max(s, t)) - Math.max(0, Math.min(s, t)) > 1e-4
+  const from = Math.max(0, Math.min(s, t))
+  const to = Math.min(size, Math.max(s, t))
+  return to - from > CLEARLY ? along(ends, (from + to) / 2 / size) : null
 }
