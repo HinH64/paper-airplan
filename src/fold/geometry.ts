@@ -1,0 +1,161 @@
+/** Metres. On a fresh sheet x runs left to right from the centre line and y runs up from the bottom. */
+export type Point = readonly [x: number, y: number]
+export type Polygon = readonly Point[]
+
+/** A hundredth of a millimetre: closer than this counts as touching. */
+export const EPS = 1e-5
+
+export const midpoint = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+/** A rigid move of the plane, possibly mirrored: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+export type Move = readonly [a: number, b: number, c: number, d: number, e: number, f: number]
+
+export const STAY: Move = [1, 0, 0, 1, 0, 0]
+
+export const apply = (m: Move, p: Point): Point =>
+  [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]]
+
+/** Does `first`, then `then`. */
+export function combine(first: Move, then: Move): Move {
+  const [e, f] = apply(then, [first[4], first[5]])
+  return [
+    then[0] * first[0] + then[2] * first[1], then[1] * first[0] + then[3] * first[1],
+    then[0] * first[2] + then[2] * first[3], then[1] * first[2] + then[3] * first[3],
+    e, f,
+  ]
+}
+
+export const isMirrored = (m: Move) => m[0] * m[3] - m[1] * m[2] < 0
+
+/** An oriented line. The paper on its positive side is the part that moves. */
+export interface Line {
+  normal: Point
+  offset: number
+}
+
+export const sideOf = (line: Line, p: Point) =>
+  line.normal[0] * p[0] + line.normal[1] * p[1] - line.offset
+
+/** The crease that carries `from` onto `to`: their perpendicular bisector. */
+export function lineBringing(from: Point, to: Point): Line {
+  const size = distance(from, to)
+  if (size < EPS) throw new Error('A fold needs two different points')
+  const normal: Point = [(from[0] - to[0]) / size, (from[1] - to[1]) / size]
+  const middle = midpoint(from, to)
+  return { normal, offset: normal[0] * middle[0] + normal[1] * middle[1] }
+}
+
+/** The crease through two points, moving whichever side holds `moving`. */
+export function lineThrough(a: Point, b: Point, moving: Point): Line {
+  const size = distance(a, b)
+  if (size < EPS) throw new Error('A crease needs two different points')
+  const normal: Point = [(b[1] - a[1]) / size, (a[0] - b[0]) / size]
+  const line = { normal, offset: normal[0] * a[0] + normal[1] * a[1] }
+  return sideOf(line, moving) > 0
+    ? line
+    : { normal: [-normal[0], -normal[1]], offset: -line.offset }
+}
+
+export function reflection({ normal: [x, y], offset }: Line): Move {
+  return [1 - 2 * x * x, -2 * x * y, -2 * x * y, 1 - 2 * y * y, 2 * offset * x, 2 * offset * y]
+}
+
+export function area(polygon: Polygon): number {
+  return Math.abs(polygon.reduce((sum, p, i) => {
+    const q = polygon[(i + 1) % polygon.length]!
+    return sum + p[0] * q[1] - q[0] * p[1]
+  }, 0)) / 2
+}
+
+/** The average corner, which is always inside a convex polygon. */
+export const middleOf = (polygon: Polygon): Point => [
+  polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length,
+  polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length,
+]
+
+/**
+ * Cuts a convex polygon in two. `side` gives each corner's signed distance from the cut, so a
+ * shape can be cut in sheet coordinates by a line drawn on the folded paper.
+ * A part is null when the cut only grazes the polygon.
+ */
+export function cut(
+  polygon: Polygon, side: (p: Point) => number,
+): { positive: Polygon | null; negative: Polygon | null } {
+  const sides = polygon.map((p) => {
+    const s = side(p)
+    return Math.abs(s) < EPS ? 0 : s
+  })
+  if (sides.every((s) => s <= 0)) return { positive: null, negative: polygon }
+  if (sides.every((s) => s >= 0)) return { positive: polygon, negative: null }
+
+  const positive: Point[] = []
+  const negative: Point[] = []
+  polygon.forEach((p, i) => {
+    const k = (i + 1) % polygon.length
+    const q = polygon[k]!
+    const [s, t] = [sides[i]!, sides[k]!]
+    if (s >= 0) positive.push(p)
+    if (s <= 0) negative.push(p)
+    if (s * t < 0) {
+      const u = s / (s - t)
+      const crossing: Point = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]
+      positive.push(crossing)
+      negative.push(crossing)
+    }
+  })
+  return { positive, negative }
+}
+
+/** Whether two convex polygons share more than an edge or a corner. */
+export function overlaps(a: Polygon, b: Polygon): boolean {
+  // Separating axis test: disjoint shapes always have a gap facing one of their edges.
+  for (const [one, other] of [[a, b], [b, a]] as const) {
+    const inside = middleOf(one)
+    for (let i = 0; i < one.length; i++) {
+      const p = one[i]!
+      const q = one[(i + 1) % one.length]!
+      if (distance(p, q) < EPS) continue
+      const edge = lineThrough(p, q, inside)
+      if (other.every((r) => sideOf(edge, r) < EPS)) return false
+    }
+  }
+  return true
+}
+
+export function contains(polygon: Polygon, p: Point): boolean {
+  const inside = middleOf(polygon)
+  return polygon.every((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]!
+    return distance(a, b) < EPS || sideOf(lineThrough(a, b, inside), p) > -EPS
+  })
+}
+
+/** The stretch of edge two polygons have in common, or null. */
+export function sharedEdge(a: Polygon, b: Polygon): [Point, Point] | null {
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]!
+    const q = a[(i + 1) % a.length]!
+    const size = distance(p, q)
+    if (size < EPS) continue
+    const along: Point = [(q[0] - p[0]) / size, (q[1] - p[1]) / size]
+    const measure = (r: Point): [along: number, away: number] => {
+      const [x, y] = [r[0] - p[0], r[1] - p[1]]
+      return [x * along[0] + y * along[1], Math.abs(x * along[1] - y * along[0])]
+    }
+    for (let k = 0; k < b.length; k++) {
+      const [s, sAway] = measure(b[k]!)
+      const [t, tAway] = measure(b[(k + 1) % b.length]!)
+      if (sAway > EPS || tAway > EPS) continue
+      const from = Math.max(0, Math.min(s, t))
+      const to = Math.min(size, Math.max(s, t))
+      if (to - from > 2 * EPS) {
+        return [
+          [p[0] + along[0] * from, p[1] + along[1] * from],
+          [p[0] + along[0] * to, p[1] + along[1] * to],
+        ]
+      }
+    }
+  }
+  return null
+}

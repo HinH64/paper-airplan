@@ -1,0 +1,22 @@
+@import "../app/base.css";
+
+body { background: #0f6b66; }
+header { color: var(--paper); top: 18px; }
+#modes { position: fixed; top: 12px; right: 16px; display: flex; gap: 4px; }
+#modes button { padding-inline: 14px; }
+button[aria-pressed=true], .main { background: var(--sun); }
+button:disabled { opacity: 0.45; cursor: default; }
+
+#panel {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(560px, 100%);
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom)); background: var(--paper);
+}
+#panel p { margin: 0 0 10px; min-height: 48px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row button { flex: 1 1 auto; padding-inline: 10px; box-shadow: none; background: #e4ede9; }
+.row button:is([aria-pressed=true], .main) { background: var(--sun); }
+#recipes { margin-bottom: 10px; }
+#methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#methods button { padding-inline: 4px; }
+#methods small { display: block; font-weight: 400; font-size: 14px; }
+@media (max-width: 380px) { h1 { font-size: 20px; } #modes button { padding-inline: 10px; } }
