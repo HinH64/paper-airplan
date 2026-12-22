@@ -12,12 +12,10 @@ const canvas = $<HTMLCanvasElement>('view')
 const table = new Table(canvas, $<HTMLCanvasElement>('loupe'))
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
-/** Pixels: how near a finger must come to a corner, and to a crease it is pressing. */
+/** Pixels: how near a finger must come to a corner. */
 const REACH = 56
-const RUB = 32
-/** A fresh fold springs up to this angle until its crease is pressed. */
-const SPRUNG = Math.PI * 0.84
-const PRESS_PARTS = 24
+/** Radians a fresh fold springs up before it settles flat. */
+const SPRING = 0.45
 
 const RECIPES = [dartRecipe(), nakamuraRecipe()]
 let session: Session = begin(RECIPES[0]!)
@@ -25,7 +23,6 @@ let session: Session = begin(RECIPES[0]!)
 type Activity =
   | { kind: 'ready' }
   | { kind: 'drag'; task: Task; pointer: number; drop: Point; near: boolean; paper: Paper }
-  | { kind: 'press'; task: Task; drop: Point; paper: Paper; crease: [Point, Point]; covered: boolean[]; last: Point | null }
   | { kind: 'moving'; seconds: number; time: number; draw: (t: number) => void; then: () => void }
   | { kind: 'done' }
 let activity: Activity = { kind: 'ready' }
@@ -67,39 +64,25 @@ function open(): Task[] {
   return known.tasks
 }
 
-function letGo(task: Task, drop: Point, paper: Paper) {
-  move(0.22, (t) => table.show(paper, mix(Math.PI, SPRUNG, t)), () => {
-    activity = {
-      kind: 'press', task, drop, paper, crease: hinge(paper),
-      covered: Array.from({ length: PRESS_PARTS }, () => false), last: null,
-    }
-    hint = '沿紅線劃一下，把摺痕壓實。'
-    table.setPress(activity.crease, activity.covered)
-    updatePanel()
-  })
-}
-
-function finish(task: Task, drop: Point, paper: Paper, pressed: number, assisted: boolean, from: number) {
-  const next = commit(session, task, drop, { pressed, assisted })
+function finish(task: Task, drop: Point, paper: Paper, assisted: boolean) {
+  const next = commit(session, task, drop, { assisted })
   const record = next.records.at(-1)!
   const message = assisted ? '' : `偏差 ${(record.miss * 1000).toFixed(1)} 毫米。下一摺：把黑點拖到紅圈。`
   const settle = () => { session = next; ready(message) }
-  move(assisted ? 0.8 : 0.15, (t) => table.show(paper, mix(from, Math.PI, t)), () => {
+  // A fold made by hand is already down, so it only springs up a little as it is pressed flat.
+  const angle = assisted
+    ? (t: number) => Math.PI * t
+    : (t: number) => Math.PI - SPRING * Math.sin(Math.PI * t)
+  move(assisted ? 0.8 : 0.3, (t) => table.show(paper, angle(t)), () => {
     if (task.pull.open) move(0.7, (t) => table.show(paper, Math.PI * (1 - t)), settle)
     else settle()
   })
 }
 
-function donePressing() {
-  if (activity.kind !== 'press') return
-  const { task, drop, paper, covered } = activity
-  finish(task, drop, paper, covered.filter(Boolean).length / covered.length, false, SPRUNG)
-}
-
 function helpFold() {
   const [task] = open()
   if (activity.kind !== 'ready' || !task) return
-  finish(task, task.pull.to, folded(session.paper, task, task.pull.to), 1, true, 0)
+  finish(task, task.pull.to, folded(session.paper, task, task.pull.to), true)
 }
 
 function demonstrate() {
@@ -114,7 +97,6 @@ function demonstrate() {
 }
 
 function goBack() {
-  if (activity.kind === 'press') return ready('再試一次。')
   if (!session.previous || (activity.kind !== 'ready' && activity.kind !== 'done')) return
   session = session.previous
   ready()
@@ -140,11 +122,11 @@ function updatePanel() {
     $('step').textContent = `第 ${session.step + 1} 步，共 ${session.recipe.steps.length} 步：${step.text}`
     $('hint').textContent = hint || '把黑點拖到紅圈。'
   }
-  $('main').textContent = kind === 'done' ? '再摺一架' : kind === 'press' ? '壓好了' : '幫我摺'
+  $('main').textContent = kind === 'done' ? '再摺一架' : '幫我摺'
   $<HTMLButtonElement>('main').disabled = kind === 'moving' || kind === 'drag'
   $<HTMLButtonElement>('demo').disabled = kind !== 'ready'
   $<HTMLButtonElement>('back').disabled =
-    kind === 'moving' || kind === 'drag' || (kind !== 'press' && !session.previous)
+    kind === 'moving' || kind === 'drag' || !session.previous
   RECIPES.forEach((recipe, i) =>
     $(`recipe-${i}`).setAttribute('aria-pressed', String(recipe === session.recipe)))
 }
@@ -155,12 +137,6 @@ const finger = (event: PointerEvent): Point => [event.clientX, event.clientY]
 
 canvas.addEventListener('pointerdown', (event) => {
   const at = finger(event)
-  if (activity.kind === 'press') {
-    activity.last = at
-    canvas.setPointerCapture(event.pointerId)
-    rub(at)
-    return
-  }
   if (activity.kind !== 'ready') return
   const gap = (task: Task) => distance(table.toScreen(task.pull.from), at)
   const task = [...open()].sort((a, b) => gap(a) - gap(b))[0]
@@ -178,7 +154,6 @@ canvas.addEventListener('pointerdown', (event) => {
 })
 
 canvas.addEventListener('pointermove', (event) => {
-  if (activity.kind === 'press' && activity.last) rub(finger(event))
   if (activity.kind !== 'drag' || event.pointerId !== activity.pointer) return
   const { task } = activity
   const { from, to } = task.pull
@@ -192,10 +167,9 @@ canvas.addEventListener('pointermove', (event) => {
 })
 
 function release(event: PointerEvent) {
-  if (activity.kind === 'press') activity.last = null
   if (activity.kind !== 'drag' || event.pointerId !== activity.pointer) return
   const { task, drop, near, paper } = activity
-  if (near && event.type === 'pointerup') letGo(task, drop, paper)
+  if (near && event.type === 'pointerup') finish(task, drop, paper, false)
   else if (paper === session.paper) ready()
   else {
     move(0.35, (t) => table.show(paper, Math.PI * (1 - t)), () =>
@@ -205,39 +179,13 @@ function release(event: PointerEvent) {
 canvas.addEventListener('pointerup', release)
 canvas.addEventListener('pointercancel', release)
 
-function rub(at: Point) {
-  if (activity.kind !== 'press') return
-  const { crease: [a, b], covered, last } = activity
-  const from = last ?? at
-  let changed = false
-  covered.forEach((done, i) => {
-    if (done) return
-    const t = (i + 0.5) / covered.length
-    const spot = table.toScreen([mix(a[0], b[0], t), mix(a[1], b[1], t)])
-    if (gapToPath(spot, from, at) < RUB) { covered[i] = true; changed = true }
-  })
-  activity.last = at
-  if (!changed) return
-  table.setPress(activity.crease, covered)
-  if (covered.every(Boolean)) donePressing()
-}
-
-/** Distance from a point to the stroke between two pointer positions. */
-function gapToPath(p: Point, a: Point, b: Point): number {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
-  const size = dx * dx + dy * dy
-  const t = size ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / size)) : 0
-  return distance(p, [a[0] + dx * t, a[1] + dy * t])
-}
-
 $('recipes').innerHTML = RECIPES.map((recipe, i) =>
   `<button id="recipe-${i}" type="button">${recipe.name}</button>`).join('')
 RECIPES.forEach((_, i) => $(`recipe-${i}`).addEventListener('click', () => start(i)))
 $('back').addEventListener('click', goBack)
 $('demo').addEventListener('click', demonstrate)
 $('main').addEventListener('click', () => {
-  if (activity.kind === 'press') donePressing()
-  else if (activity.kind === 'done') start(RECIPES.indexOf(session.recipe))
+  if (activity.kind === 'done') start(RECIPES.indexOf(session.recipe))
   else helpFold()
 })
 
@@ -282,7 +230,6 @@ Object.assign(window, { foldProgress: () => ({
   pulls: activity.kind === 'ready'
     ? open().map(({ pull }) => ({ from: table.toScreen(pull.from), to: table.toScreen(pull.to) }))
     : [],
-  crease: activity.kind === 'press' ? activity.crease.map((p) => table.toScreen(p)) : null,
 }) })
 
 ready()

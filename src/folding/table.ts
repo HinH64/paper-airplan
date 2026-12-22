@@ -2,8 +2,6 @@ import * as THREE from 'three'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import { matTexture } from '../app/matTexture'
 import { sideOf, type Point } from '../fold/geometry'
 import { outline, type Paper } from '../fold/paper'
@@ -44,9 +42,6 @@ export class Table {
   private readonly targetDot = marker(new THREE.CircleGeometry(0.0012, 16), RED)
   private readonly handles: THREE.Group[]
   private readonly guides = new THREE.Group()
-  private readonly press = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({
-    linewidth: 7, vertexColors: true, depthTest: false,
-  }))
   private lift = 0
   private seen = ''
 
@@ -77,7 +72,7 @@ export class Table {
       new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.5 }),
     )
     this.paper.add(...this.sides, this.edges)
-    for (const object of [...this.sides, this.edges, this.press]) object.frustumCulled = false
+    for (const object of [...this.sides, this.edges]) object.frustumCulled = false
 
     this.handles = [0, 1].map(() => {
       const group = new THREE.Group()
@@ -87,7 +82,6 @@ export class Table {
       )
       return group
     })
-    this.press.renderOrder = 9
 
     const sun = new THREE.DirectionalLight(0xfff6e6, 2.3)
     sun.position.set(-0.35, 0.65, 1.2)
@@ -97,7 +91,7 @@ export class Table {
     Object.assign(sun.shadow.camera, { left: -0.3, right: 0.3, top: 0.3, bottom: -0.3, near: 0.5, far: 2.2 })
     sun.shadow.normalBias = 0.0004
     this.scene.add(
-      mat, this.paper, this.target, this.targetDot, ...this.handles, this.guides, this.press,
+      mat, this.paper, this.target, this.targetDot, ...this.handles, this.guides,
       sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x9fc4bd, 1.7),
     )
     this.clearMarks()
@@ -181,7 +175,7 @@ export class Table {
   }
 
   clearMarks() {
-    this.target.visible = this.targetDot.visible = this.press.visible = false
+    this.target.visible = this.targetDot.visible = false
     for (const handle of this.handles) handle.visible = false
     this.clearGuides()
   }
@@ -218,21 +212,6 @@ export class Table {
       line.frustumCulled = false
       this.guides.add(line)
     }
-  }
-
-  /** The crease being rubbed flat, each stretch turning dark once pressed. */
-  setPress([a, b]: [Point, Point], covered: boolean[]) {
-    const at = (t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, MARK]
-    const n = covered.length
-    const [todo, done] = [new THREE.Color(RED), new THREE.Color(INK)]
-    this.press.geometry.dispose()
-    this.press.geometry = new LineSegmentsGeometry()
-    this.press.geometry.setPositions(covered.flatMap((_, i) => [...at(i / n), ...at((i + 1) / n)]))
-    this.press.geometry.setColors(covered.flatMap((c) => {
-      const colour = (c ? done : todo).toArray()
-      return [...colour, ...colour]
-    }))
-    this.press.visible = true
   }
 
   render(magnify: Point | null) {

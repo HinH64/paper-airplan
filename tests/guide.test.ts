@@ -24,7 +24,7 @@ function play(recipe: ReturnType<typeof dartRecipe>, slip: number, next: () => n
     const task = open[Math.floor(next() * open.length)]!
     const [angle, miss] = [next() * Math.PI * 2, next() * slip]
     const at: Point = [task.pull.to[0] + Math.cos(angle) * miss, task.pull.to[1] + Math.sin(angle) * miss]
-    session = commit(session, task, at, { pressed: 1, assisted: false })
+    session = commit(session, task, at, { assisted: false })
     const found = defects(session.paper)
     if (found.length) throw new Error(`step ${session.step}: ${found.join('; ')}`)
   }
@@ -89,11 +89,11 @@ it('sums up only the player\'s own folds', () => {
   const summary = summarize({
     ...session,
     records: [
-      { step: 0, miss: 0.002, pressed: 1, assisted: false },
-      { step: 1, miss: 0.004, pressed: 0.5, assisted: false },
-      { step: 1, miss: 0, pressed: 1, assisted: true },
+      { step: 0, miss: 0.002, assisted: false },
+      { step: 1, miss: 0.004, assisted: false },
+      { step: 1, miss: 0, assisted: true },
     ],
   })
-  expect(summary).toMatchObject({ own: 2, total: 3, averageMiss: 0.003, pressed: 0.75 })
+  expect(summary).toMatchObject({ own: 2, total: 3, averageMiss: 0.003 })
   expect(summary.worst?.step).toBe(1)
 })

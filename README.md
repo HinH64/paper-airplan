@@ -19,6 +19,6 @@ npm run build    # 輸出 dist/index.html 和 dist/fold.html，各自是單一�
 | `src/bridge` | 把飛機形狀轉成 `FlightModel`，目前是手寫的飛鏢 |
 | `src/fold` | 摺紙核心：紙層、摺疊、打開、翻面、復原，以及飛鏢和中村鎖的步驟 |
 | `src/app` | Three.js 畫面、操作和介面 |
-| `src/folding` | 摺紙頁（`fold.html`）：引導步驟、拖紙角、放大鏡、壓線和 3D 翻摺 |
+| `src/folding` | 摺紙頁（`fold.html`）：引導步驟、拖紙角、放大鏡和 3D 翻摺 |
 
 兩個核心暫時未連接，階段 4 才會用摺好的紙計算飛行數據。

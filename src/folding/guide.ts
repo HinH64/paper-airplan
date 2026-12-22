@@ -14,8 +14,6 @@ export interface FoldRecord {
   step: number
   /** Metres between where the corner went and where it belonged. */
   miss: number
-  /** Share of the crease that was pressed, 0 to 1. */
-  pressed: number
   /** Made by the game rather than the player. */
   assisted: boolean
 }
@@ -162,7 +160,7 @@ function sharedArea(a: Polygon, b: Polygon): number {
 }
 
 export function commit(
-  session: Session, task: Task, at: Point, how: { pressed: number; assisted: boolean },
+  session: Session, task: Task, at: Point, how: { assisted: boolean },
 ): Session {
   const result = folded(session.paper, task, at)
   const step = currentStep(session)!
@@ -185,7 +183,6 @@ export interface Summary {
   /** Metres; zero when every fold was assisted. */
   averageMiss: number
   worst: FoldRecord | null
-  pressed: number
 }
 
 export function summarize({ records }: Session): Summary {
@@ -196,6 +193,5 @@ export function summarize({ records }: Session): Summary {
     total: records.length,
     averageMiss: mean(own.map((r) => r.miss)),
     worst: own.reduce<FoldRecord | null>((w, r) => (w && w.miss >= r.miss ? w : r), null),
-    pressed: mean(own.map((r) => r.pressed)),
   }
 }
