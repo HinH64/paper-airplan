@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
-import { matTexture } from '../app/matTexture'
+import { Sharpness } from '../app/sharpness'
 import { sideOf, type Point } from '../fold/geometry'
 import { outline, type Paper } from '../fold/paper'
+import { matTexture } from './matTexture'
 
 /** Metres between layers. */
 const LAYER = 0.0001
@@ -42,14 +43,15 @@ export class Table {
   private readonly targetDot = marker(new THREE.CircleGeometry(0.0012, 16), RED)
   private readonly handles: THREE.Group[]
   private readonly guides = new THREE.Group()
+  private readonly sharpness: Sharpness
   private lift = 0
   private seen = ''
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly loupe: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.sharpness = new Sharpness(this.renderer)
     this.renderer.shadowMap.enabled = true
-    loupe.width = loupe.height = LOUPE * this.renderer.getPixelRatio()
+    this.sizeLoupe()
 
     const mat = new THREE.Mesh(
       new THREE.PlaneGeometry(4, 4),
@@ -95,6 +97,17 @@ export class Table {
       sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x9fc4bd, 1.7),
     )
     this.clearMarks()
+  }
+
+  private sizeLoupe() {
+    this.loupe.width = this.loupe.height = LOUPE * this.renderer.getPixelRatio()
+  }
+
+  /** Call once a frame with the milliseconds since the last. */
+  keepUp(milliseconds: number) {
+    if (!this.sharpness.watch(milliseconds)) return
+    this.sizeLoupe()
+    this.seen = ''
   }
 
   /** Fits the sheet between the header and the panel. */

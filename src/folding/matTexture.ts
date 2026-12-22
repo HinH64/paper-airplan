@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** The cutting mat both the hall and the folding table are made of. */
+/** The cutting mat on the folding table. */
 export function matTexture(across: number, along: number, anisotropy: number): THREE.Texture {
   const size = 512
   const canvas = document.createElement('canvas')

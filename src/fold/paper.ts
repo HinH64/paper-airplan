@@ -1,5 +1,5 @@
 import {
-  apply, area, combine, contains, cut, depth, isMirrored, middleOf, overlaps, reflection, sharedEdge,
+  apply, area, combine, contains, cut, depth, distance, isMirrored, middleOf, overlaps, reflection, sharedEdge,
   sideOf, STAY, type Line, type Move, type Point, type Polygon,
 } from './geometry'
 
@@ -230,7 +230,7 @@ export function defects(paper: Paper): string[] {
     if (area(a.sheet) < 1e-10) found.push(`face ${i} is a sliver`)
     paper.faces.slice(i + 1).forEach((b, k) => {
       if (overlaps(a.sheet, b.sheet)) found.push(`faces ${i} and ${i + 1 + k} use the same paper`)
-      const edge = sharedEdge(a.sheet, b.sheet)
+      const edge = longEdge(a, b)
       const torn = edge?.some((p) => {
         const [s, t] = [apply(a.move, p), apply(b.move, p)]
         return Math.hypot(s[0] - t[0], s[1] - t[1]) > CLEARLY
@@ -250,7 +250,7 @@ function crossings(paper: Paper): string[] {
   const { faces } = paper
   const shapes = faces.map(outline)
   const joins = faces.flatMap((a, i) => faces.slice(i + 1).flatMap((b, n) => {
-    const edge = sharedEdge(a.sheet, b.sheet)
+    const edge = longEdge(a, b)
     if (!edge) return []
     const ends = edge.map((p) => apply(a.move, p)) as [Point, Point]
     return [{ low: i, high: i + 1 + n, ends, folded: showsBack(a) !== showsBack(b) }]
@@ -303,6 +303,16 @@ function crossings(paper: Paper): string[] {
 
 /** A tenth of a millimetre, about a sheet's thickness: paper closer than this only touches. */
 const CLEARLY = 1e-4
+/**
+ * Metres. Where several creases run through one point, like a nose, cutting leaves needles of
+ * paper there that `cut` does not move. A join shorter than this belongs to one of them.
+ */
+const NEEDLE = 5e-4
+
+function longEdge(a: Face, b: Face): [Point, Point] | null {
+  const edge = sharedEdge(a.sheet, b.sheet)
+  return edge && distance(...edge) > NEEDLE ? edge : null
+}
 
 const along = ([p, q]: [Point, Point], t: number): Point =>
   [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]

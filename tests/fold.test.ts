@@ -6,7 +6,7 @@ import {
   crease, creases, defects, fold, layersAt, locate, newSheet, outline, rotatePaper, showsBack,
   turnOver, unfold, type Paper,
 } from '../src/fold/paper'
-import { dartRecipe, nakamuraRecipe, runRecipe } from '../src/fold/recipes'
+import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, suzanneRecipe } from '../src/fold/recipes'
 
 const W = 0.21
 const H = 0.297
@@ -139,7 +139,7 @@ describe('opening, turning and undoing', () => {
 })
 
 describe('recipes', () => {
-  it.each([['dart', dartRecipe()], ['nakamura', nakamuraRecipe()]])('%s folds cleanly at every step', (_, recipe) => {
+  it.each(RECIPES.map((r) => [r.id, r] as const))('%s folds cleanly at every step', (_, recipe) => {
     const stages = runRecipe(recipe)
     expect(stages).toHaveLength(recipe.steps.length + 1)
     for (const stage of stages) expect(defects(stage)).toEqual([])
@@ -164,6 +164,15 @@ describe('recipes', () => {
     // Both wing edges end on the spine, exactly over each other.
     const finished = stages.at(-1)!
     for (const side of [1, -1]) near(locate(finished, [side * W / 2, H - W / 2]), [0, H - W / Math.SQRT2])
+  })
+
+  it("lines up the layers of Suzanne's nose, as its instructions promise", () => {
+    const stages = runRecipe(suzanneRecipe())
+    // After step five both corners meet on the centre line and the outline is a clean point.
+    for (const side of [1, -1]) near(locate(stages[5]!, [side * W / 2, 0]), [side * W / 2, 0])
+    const outside = stages[5]!.faces.flatMap(outline).filter(([x, y]) =>
+      Math.abs(x) + y > H - W / 2 + 1e-6 || Math.abs(x) > W / 2 + 1e-6)
+    expect(outside).toEqual([])
   })
 
   it('traps both corners of the Nakamura lock under the tip', () => {

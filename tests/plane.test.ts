@@ -3,13 +3,14 @@ import { describe as facts, flightModel, readPlane, type Setup } from '../src/br
 import { fly } from '../src/flight/simulate'
 import type { Point } from '../src/fold/geometry'
 import { newSheet } from '../src/fold/paper'
-import { dartRecipe, nakamuraRecipe, runRecipe, type Recipe } from '../src/fold/recipes'
+import { dartRecipe, nakamuraRecipe, RECIPES, runRecipe, type Recipe } from '../src/fold/recipes'
 import { begin, commit, currentStep, landing, needsTurn, tasks, turn } from '../src/folding/guide'
+import { HALL } from '../src/app/world'
 import { buildDart } from './handDart'
 
 const DEG = Math.PI / 180
 const setup: Setup = { dihedral: 10 * DEG, clips: 0, clipAt: 0.02 }
-const planeOf = (recipe: Recipe) => readPlane(runRecipe(recipe).at(-1)!)
+const planeOf = (recipe: Recipe) => readPlane(runRecipe(recipe).at(-1)!, recipe.grams)
 const dart = planeOf(dartRecipe())
 const nakamura = planeOf(nakamuraRecipe())
 const flyPlane = (plane = dart, how: Partial<Setup> = {}, skew = 0, speed = 11) =>
@@ -39,7 +40,7 @@ function crooked(slip: number): Recipe {
 }
 
 /** Folds as a player would, missing every target by up to `slip` metres. */
-function foldLoosely(recipe: Recipe, slip: number, seed: number) {
+function foldLoosely(recipe: Recipe, slip: number, seed: number, grams = 80) {
   let state = seed * 2654435761 >>> 0
   const random = () => (state = Math.imul(state ^ state >>> 15, 1 | state) + 0x6d2b79f5 >>> 0) / 2 ** 32
   let session = begin(recipe)
@@ -51,7 +52,7 @@ function foldLoosely(recipe: Recipe, slip: number, seed: number) {
     session = commit(session, task, landing(task,
       [to[0] + Math.cos(angle) * miss, to[1] + Math.sin(angle) * miss]), { assisted: false })
   }
-  return readPlane(session.paper)
+  return readPlane(session.paper, grams)
 }
 
 describe('a folded dart', () => {
@@ -113,6 +114,39 @@ describe('paper clips', () => {
   })
 })
 
+describe('the three designs, as they come', () => {
+  const throwAt = (speed: number) => Object.fromEntries(RECIPES.map((recipe) => [recipe.id,
+    fly(flightModel(planeOf(recipe), setup), { left: recipe.bend * DEG, right: recipe.bend * DEG },
+      { speed, elevation: 5 * DEG, height: 1.5 })]))
+
+  it('suit different throws', () => {
+    const [soft, hard] = [throwAt(7), throwAt(14)]
+    // The Nakamura lock floats on a gentle throw and loses control on a hard one.
+    expect(soft.nakamura!.airTime).toBeGreaterThan(1.5 * Math.max(soft.dart!.airTime, soft.suzanne!.airTime))
+    expect(hard.nakamura!.distance).toBeLessThan(0.75 * hard.dart!.distance)
+    // Suzanne needs the hard one, and then goes farthest.
+    expect(hard.suzanne!.distance).toBeGreaterThan(hard.dart!.distance + 2)
+    expect(soft.suzanne!.distance).toBeLessThan(soft.nakamura!.distance * 0.8)
+  })
+
+  it('stay inside the hall however they are thrown', () => {
+    for (const recipe of RECIPES) {
+      for (const dihedral of [0, 25]) {
+        const model = flightModel(planeOf(recipe), { ...setup, dihedral: dihedral * DEG })
+        for (const elevation of [5, 30, 75]) for (const bend of [1, 6, 15]) for (const skew of [0, 0.6, 5]) {
+          const trim = { left: (bend - skew / 2) * DEG, right: (bend + skew / 2) * DEG }
+          for (const { position: [x, y, z] } of fly(model, trim, { speed: 18, elevation: elevation * DEG, height: 1.5 }).path) {
+            expect(Math.abs(x)).toBeLessThan(HALL.side - 1)
+            expect(y).toBeLessThan(HALL.ceiling - 1.2)
+            expect(z).toBeGreaterThan(HALL.far + 2)
+            expect(z).toBeLessThan(HALL.behind - 1)
+          }
+        }
+      }
+    }
+  }, 20000)
+})
+
 describe('a folded Nakamura lock', () => {
   it('flies slower and stays up longer than the dart', () => {
     const glide = flyPlane(nakamura, {}, 0, 8)
@@ -122,11 +156,11 @@ describe('a folded Nakamura lock', () => {
 })
 
 describe('any plane a player can finish', () => {
-  it.each([['dart', dartRecipe()], ['nakamura', nakamuraRecipe()]])('%s can be opened and thrown', (_, recipe) => {
+  it.each(RECIPES.map((r) => [r.id, r] as const))('%s can be opened and thrown', (_, recipe) => {
     for (let seed = 1; seed <= 25; seed++) {
-      const plane = foldLoosely(recipe, 0.009, seed)
+      const plane = foldLoosely(recipe, 0.009, seed, recipe.grams)
       const model = flightModel(plane, setup)
-      expect(model.mass).toBeCloseTo(0.21 * 0.297 * 0.08, 8)
+      expect(model.mass).toBeCloseTo(0.21 * 0.297 * recipe.grams / 1000, 8)
       expect(Math.abs(facts(plane).twist)).toBeLessThan(6 * DEG)
       const result = flyPlane(plane)
       expect(result.distance).toBeGreaterThan(1)

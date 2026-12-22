@@ -5,8 +5,10 @@ import { launch, measure, Simulator, STEP, type FlightResult, type FlightState }
 import { advise } from './advice'
 import { buildPlane, disposePlane } from './planeMesh'
 import {
-  DEFAULTS, FRESH, loadBest, loadSettings, saveBest, saveSettings, SLIDERS, type MadePlane,
+  defaultSettings, freshTuning, loadBest, loadSettings, saveBest, saveSettings, SLIDERS, type MadePlane,
 } from './settings'
+import { Sharpness } from './sharpness'
+import { sound } from './sound'
 import { buildWorld, Trail } from './world'
 
 const DEG = Math.PI / 180
@@ -39,11 +41,13 @@ let path: FlightState[] = []
 let steps = 0
 let owed = 0
 let result: FlightResult | null = null
+/** The throw before this one, by whichever plane. */
+let earlier: { name: string; result: FlightResult } | null = null
 let settleTime = 0
 let openTime = 0
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+const sharpness = new Sharpness(renderer)
 renderer.shadowMap.enabled = true
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(45, 1, 0.02, 400)
@@ -93,7 +97,11 @@ function showAim() {
 }
 
 function startAim() {
-  if (path.length) lastTrail.draw(positions(path))
+  if (result) {
+    earlier = { name: made.name, result }
+    lastTrail.draw(positions(result.path))
+    result = null
+  }
   trail.clear()
   path = []
   phase = 'aim'
@@ -114,6 +122,7 @@ function throwPlane() {
   steps = 0
   owed = 0
   phase = 'fly'
+  sound.throwPlane(pull)
 }
 
 function advanceFlight(dt: number) {
@@ -129,11 +138,14 @@ function advanceFlight(dt: number) {
       result = measure(path, landing)
       settleTime = 0
       phase = 'settle'
+      sound.wind(null)
+      sound.land()
       break
     }
   }
   trail.draw(positions(path))
-  const { position, time } = sim.state
+  const { position, time, velocity } = sim.state
+  if (phase === 'fly') sound.wind(Math.hypot(...velocity))
   readout.textContent = `${Math.max(0, -position[2]).toFixed(1)} 米　${time.toFixed(1)} 秒`
 }
 
@@ -169,12 +181,20 @@ function showResult() {
     best = result.distance
     saveBest(made.recipe, best)
     showBest()
+    sound.record()
   }
   $('distance').textContent = `${result.distance.toFixed(2)} 米`
   $('air-time').textContent = `${result.airTime.toFixed(2)} 秒`
   $('max-height').textContent = `${result.maxHeight.toFixed(1)} 米`
   const drift = Math.abs(result.drift)
   $('drift').textContent = drift < 0.05 ? '沒有' : `${result.drift > 0 ? '右' : '左'} ${drift.toFixed(1)} 米`
+  $('earlier').hidden = !earlier
+  if (earlier) {
+    const more = result.distance - earlier.result.distance
+    const name = earlier.name === made.name ? '' : `（${earlier.name}）`
+    $('compare').textContent = `上次${name} ${earlier.result.distance.toFixed(2)} 米，`
+      + (Math.abs(more) < 0.05 ? '差不多遠。' : `今次${more > 0 ? '遠' : '近'}了 ${Math.abs(more).toFixed(2)} 米。`)
+  }
   $('tip').textContent = (record ? '新紀錄！' : '') + advise(result)
   resultCard.hidden = false
 }
@@ -212,7 +232,8 @@ function chaseCamera() {
 /** Backs away until the whole flight fits in the part of the screen the card leaves free. */
 function resultCamera() {
   const portrait = camera.aspect < 1
-  const points = [...path.map((s) => new THREE.Vector3(...s.position)), new THREE.Vector3(0, 0, 0), plane.position]
+  const flown = [...path, ...(earlier?.result.path ?? [])]
+  const points = [...flown.map((s) => new THREE.Vector3(...s.position)), new THREE.Vector3(0, 0, 0), plane.position]
   const box = new THREE.Box3().setFromPoints(points)
   box.getCenter(wantLook)
   const direction = portrait ? new THREE.Vector3(0.75, 0.6, 1) : new THREE.Vector3(1, 0.32, 0.25)
@@ -288,6 +309,7 @@ let before = performance.now()
 function frame(now: number) {
   if (!active) return
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000))
+  sharpness.watch(now - before)
   before = now
   resize()
   if (phase === 'open') openWings(dt)
@@ -296,6 +318,7 @@ function frame(now: number) {
   if (phase === 'settle') settle(dt)
   world.follow(plane.position)
   moveCamera(dt)
+  world.seenFrom(camera.position)
   renderer.render(scene, camera)
   requestAnimationFrame(frame)
 }
@@ -389,7 +412,7 @@ $('open-tune').addEventListener('click', () => {
 })
 $('close-tune').addEventListener('click', () => toggleTune(false))
 $('reset').addEventListener('click', () => {
-  Object.assign(settings, DEFAULTS)
+  Object.assign(settings, defaultSettings(made.bend))
   saveSettings(settings)
   refreshSliders()
   if (phase === 'aim') rebuildPlane()
@@ -409,10 +432,12 @@ function openWings(dt: number) {
 let active = false
 /** Shows the hall with a plane in hand. A newly folded one opens its wings first. */
 export function enter(plane: MadePlane, fresh: boolean) {
+  // Put away the last throw under its own plane's name before taking the new one.
+  if (result) startAim()
   made = plane
   best = loadBest(made.recipe)
   if (fresh) {
-    Object.assign(settings, FRESH)
+    Object.assign(settings, freshTuning(made.bend))
     saveSettings(settings)
   }
   const { span, twist } = describe(made.plane)
@@ -444,6 +469,7 @@ export function enter(plane: MadePlane, fresh: boolean) {
 export function leave() {
   active = false
   dragStart = null
+  sound.wind(null)
   $('fly-screen').hidden = true
 }
 

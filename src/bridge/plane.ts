@@ -20,24 +20,26 @@ export interface Panel {
 
 /** A folded plane ready to be opened. Plain data, so it can be saved. */
 export interface FoldedPlane {
+  /** Kilograms per square metre of the sheet it was folded from. */
+  sheetWeight: number
   left: Panel
   right: Panel
   /** The two halves of the body, each hanging under its own wing. */
   bodyLeft: Panel
   bodyRight: Panel
 }
-export type PanelName = keyof FoldedPlane
+export type PanelName = 'left' | 'right' | 'bodyLeft' | 'bodyRight'
 
 export const wingOf = (name: PanelName): 'left' | 'right' =>
   name === 'left' || name === 'bodyLeft' ? 'left' : 'right'
 const isWing = (name: PanelName) => name === 'left' || name === 'right'
-const PANELS: PanelName[] = ['left', 'right', 'bodyLeft', 'bodyRight']
+export const PANELS: readonly PanelName[] = ['left', 'right', 'bodyLeft', 'bodyRight']
 
 /**
  * Finds the wings and body of a paper whose last three folds were: in half, one wing, the other
  * wing. The nose must point up the table.
  */
-export function readPlane(paper: Paper): FoldedPlane {
+export function readPlane(paper: Paper, gramsPerSquareMetre = 80): FoldedPlane {
   const oneWing = paper.before
   const halved = oneWing?.before
   const flat = halved?.before
@@ -105,7 +107,10 @@ export function readPlane(paper: Paper): FoldedPlane {
     start: [0, 0, 0],
     incidence: 0,
   })
-  return { left: wing('left'), right: wing('right'), bodyLeft: body(false), bodyRight: body(true) }
+  return {
+    sheetWeight: gramsPerSquareMetre / 1000,
+    left: wing('left'), right: wing('right'), bodyLeft: body(false), bodyRight: body(true),
+  }
 }
 
 const dot2 = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1]
@@ -158,8 +163,6 @@ export interface Setup {
   clipAt: number
 }
 
-/** Kilograms per square metre: ordinary 80 g office paper. */
-const PAPER = 0.08
 /** A small paper clip, in kilograms. */
 const CLIP = 0.0004
 
@@ -171,7 +174,7 @@ export function flightModel(plane: FoldedPlane, setup: Setup): FlightModel {
   const masses = new Masses()
   for (const name of PANELS) {
     for (const layer of plane[name].layers) {
-      masses.addSheet(layer.map((p) => locateOn(axes[name], p)), PAPER)
+      masses.addSheet(layer.map((p) => locateOn(axes[name], p)), plane.sheetWeight)
     }
   }
   if (setup.clips > 0) masses.addPoint(clipPosition(plane, setup.clipAt), setup.clips * CLIP)

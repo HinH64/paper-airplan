@@ -26,6 +26,8 @@
 dl { display: flex; gap: 24px; margin: 8px 0; }
 dt { font-size: 14px; }
 dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+#earlier { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.swatch { flex: none; width: 22px; height: 5px; background: #fffdf7; box-shadow: 0 0 0 1px var(--ink); }
 #tip { margin: 0 0 14px; }
 #again { width: 100%; background: var(--sun); }
 
@@ -44,6 +46,9 @@ h2 { margin: 0; font: 700 24px/1.1 var(--title); }
 #reset { margin-top: 14px; background: #e4ede9; }
 
 @media (max-width: 600px) {
+  #fly-screen header { left: 8px; padding-inline: 9px; }
+  #fly-nav { right: 8px; gap: 4px; }
+  #fly-nav button:not(.mute) { padding-inline: 9px; }
   #tune { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 52%; }
 }
 @media (max-height: 480px) {

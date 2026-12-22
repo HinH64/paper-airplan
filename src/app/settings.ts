@@ -19,9 +19,9 @@ export interface Settings extends Tuning {
   pace: number
 }
 
-/** A new plane starts from here, whatever the last one needed. */
-export const FRESH: Tuning = { dihedral: 10, bend: 2, skew: 0, clips: 0, clipAt: 20 }
-export const DEFAULTS: Settings = { ...FRESH, power: 14, pace: 0.6 }
+/** Where a new plane starts, whatever the last one needed. */
+export const freshTuning = (bend: number): Tuning => ({ dihedral: 10, bend, skew: 0, clips: 0, clipAt: 20 })
+export const defaultSettings = (bend: number): Settings => ({ ...freshTuning(bend), power: 14, pace: 0.6 })
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
@@ -49,7 +49,7 @@ function write(key: string, value: unknown) {
 
 export function loadSettings(): Settings {
   const saved = (read(SETTINGS_KEY) ?? {}) as Partial<Record<keyof Settings, unknown>>
-  const settings = { ...DEFAULTS }
+  const settings = defaultSettings(2)
   for (const { key, min, max } of SLIDERS) {
     const value = saved[key]
     if (typeof value === 'number' && value >= min && value <= max) settings[key] = value
@@ -68,10 +68,12 @@ export const saveBest = (recipe: string, best: number) => write(`${BEST_KEY}:${r
 export interface MadePlane {
   recipe: string
   name: string
+  /** Degrees of bend this design starts from. */
+  bend: number
   plane: FoldedPlane
 }
 
 /** The key names the format, so a plane saved in an older one is simply not found. */
-const PLANE_KEY = 'paper-airplan:plane:1'
+const PLANE_KEY = 'paper-airplan:plane:2'
 export const loadPlane = () => read(PLANE_KEY) as MadePlane | null
 export const savePlane = (made: MadePlane) => write(PLANE_KEY, made)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import {
   axesOf, clipPosition, locateOn, spanAt,
-  type FoldedPlane, type PanelName, type PanelPoint, type Setup,
+  PANELS, type FoldedPlane, type PanelPoint, type Setup,
 } from '../bridge/plane'
 import type { Trim } from '../flight/model'
 import { add, scale, type Vec3 } from '../flight/vec'
@@ -21,7 +21,7 @@ const wire = new THREE.MeshStandardMaterial({ color: 0xe8432e, roughness: 0.35 }
 export function buildPlane(plane: FoldedPlane, setup: Setup, trim: Trim, centerOfMass: Vec3): THREE.Group {
   const triangles: number[] = []
   const lines: number[] = []
-  for (const name of Object.keys(plane) as PanelName[]) {
+  for (const name of PANELS) {
     const axes = axesOf(plane, name, setup.dihedral)
     const { layers } = plane[name]
     const wing = name === 'left' || name === 'right'

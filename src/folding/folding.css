@@ -16,11 +16,17 @@
   border-radius: 10px 10px 0 0;
 }
 #panel p { margin: 0; }
-#step { font-weight: 700; min-height: 48px; }
+#step { font-weight: 700; min-height: 48px; padding-right: 48px; }
+#panel .mute { position: absolute; top: 8px; right: 10px; background: none; box-shadow: none; }
 #hint { min-height: 24px; margin-bottom: 10px !important; }
 .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .row button { padding-inline: 6px; box-shadow: none; background: #e4ede9; }
 #main { background: var(--sun); }
 #panel button:disabled { opacity: 0.45; cursor: default; }
-@media (max-width: 380px) { #recipes button { padding-inline: 8px; } }
+/* The plane names need the whole row here. */
+@media (max-width: 520px) {
+  #fold-screen header { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #recipes { left: 16px; }
+  #recipes button { flex: 1 1 auto; padding-inline: 6px; }
+}
 @media (max-height: 480px) { #step { min-height: 24px; } }

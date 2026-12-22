@@ -1,8 +1,9 @@
-import { distance, lineBringing, type Point } from './geometry'
+import { apply, distance, lineBringing, lineThrough, reflection, type Point } from './geometry'
 import { crease, fold, newSheet, turnOver, type Fold, type Paper } from './paper'
 
 /** One fold: take the corner at `from` and lay it on `to`. */
 export interface Pull {
+  /** Always a corner of the paper as it lies, since that is what a player can take hold of. */
   from: Point
   to: Point
   layers?: number | 'all'
@@ -27,6 +28,14 @@ export interface Step {
 export interface Recipe {
   id: string
   name: string
+  /** One line on how it flies and how to throw it. */
+  about: string
+  /** Who designed it, where that is known. */
+  designer?: string
+  /** Paper weight in grams per square metre. */
+  grams: number
+  /** Degrees of upward bend on the trailing edges that suit it, to start from. */
+  bend: number
   steps: Step[]
 }
 
@@ -77,6 +86,9 @@ export function dartRecipe(width = 0.21, height = 0.297): Recipe {
   return {
     id: 'dart',
     name: '經典飛鏢',
+    about: '又快又直，步驟最少。',
+    grams: 80,
+    bend: 2,
     steps: [
       centreCrease(half, height),
       {
@@ -117,6 +129,9 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
   return {
     id: 'nakamura',
     name: '中村鎖',
+    about: '輕輕擲，慢慢飄。太用力會衝高翻倒。',
+    grams: 80,
+    bend: 3,
     steps: [
       centreCrease(half, height),
       {
@@ -136,3 +151,56 @@ export function nakamuraRecipe(width = 0.21, height = 0.297): Recipe {
     ],
   }
 }
+
+/**
+ * John Collins's Suzanne, from his steps in Make: magazine, without its tape. They give no
+ * measurements for the wing fold, so those are ours. Ask him before using the name in public.
+ */
+export function suzanneRecipe(width = 0.21, height = 0.297): Recipe {
+  const half = width / 2
+  /** Where the diagonals cross, which becomes the nose. */
+  const nose: Point = [0, height - half]
+  /** Where a diagonal meets the side of the sheet. Every slanted fold passes through here. */
+  const hip: Point = [half, height - width]
+  const leaned = width / Math.SQRT2
+  /** Half the paper's width across the nose once both sides are folded in. */
+  const brow = half * (1 - Math.tan(Math.PI / 8))
+  /** Half the width left at the very top. */
+  const crown = half - width * Math.tan(Math.PI / 8)
+  /** Depth of the body where the wing crease leaves the leading edge, and at the tail. */
+  const front = 0.012
+  const tail = 0.03
+  const wingStart: Point = [-front, nose[1] - front]
+  const crease = lineThrough(wingStart, [-tail, 0], [-half, 0])
+  const corner: Point = [-half, 0]
+  const wing: Pull = { from: corner, to: apply(reflection(crease), corner), layers: 1, pivot: wingStart }
+  const diagonal: Pull = { from: [half, height], to: [-half, height - width], open: true, pivot: [-half, height] }
+
+  return {
+    id: 'suzanne',
+    name: 'Suzanne',
+    about: '用較重的紙，用力擲飛得最遠。',
+    designer: 'John Collins',
+    // The weight he specifies.
+    grams: 100,
+    bend: 1.5,
+    steps: [
+      { text: '把右上角摺到左邊，壓出斜線，再打開。', pulls: [diagonal] },
+      { text: '左上角也一樣，壓出另一條斜線，再打開。', pulls: [mirrored(diagonal)] },
+      {
+        text: '把左右兩邊摺到斜線上。',
+        pulls: bothSides({ from: [half, height], to: [half - leaned, hip[1] + leaned], pivot: hip }),
+      },
+      { text: '在兩條斜線的交點，把頂部向下摺。', pulls: [{ from: [crown, height], to: [crown, height - width] }] },
+      {
+        text: '沿原有的斜線，把上方兩角摺到中線。',
+        pulls: bothSides({ from: [brow, nose[1]], to: [0, nose[1] - brow], pivot: nose }),
+      },
+      halve(half, nose),
+      { text: '把上層機翼摺下，機身留約 3 厘米高。', pulls: [wing] },
+      { text: '翻面，另一邊機翼照樣摺。', turnFirst: true, pulls: [mirrored(wing)] },
+    ],
+  }
+}
+
+export const RECIPES: readonly Recipe[] = [dartRecipe(), nakamuraRecipe(), suzanneRecipe()]

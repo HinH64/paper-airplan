@@ -1,6 +1,8 @@
+import { loadBest } from '../app/settings'
+import { sound } from '../app/sound'
 import { distance, type Point } from '../fold/geometry'
 import type { Paper } from '../fold/paper'
-import { dartRecipe, nakamuraRecipe, type Recipe } from '../fold/recipes'
+import { RECIPES, type Recipe } from '../fold/recipes'
 import {
   begin, closeEnough, commit, currentStep, folded, landing, needsTurn, snap, summarize, tasks, turn,
   type Session, type Task,
@@ -17,7 +19,6 @@ const REACH = 56
 /** Radians a fresh fold springs up before it settles flat. */
 const SPRING = 0.45
 
-const RECIPES = [dartRecipe(), nakamuraRecipe()]
 let session: Session = begin(RECIPES[0]!)
 
 type Activity =
@@ -45,6 +46,7 @@ function ready(message = '') {
   hint = message
   if (needsTurn(session)) {
     const { paper } = session
+    sound.turn()
     move(0.8, (t) => table.show({ ...paper, latest: null }, Math.PI, t), () => {
       session = turn(session)
       ready(message)
@@ -71,11 +73,16 @@ function finish(task: Task, drop: Point, paper: Paper, assisted: boolean) {
   const next = commit(session, task, drop, { assisted })
   const record = next.records.at(-1)!
   const message = assisted ? '' : `偏差 ${(record.miss * 1000).toFixed(1)} 毫米。下一摺：把黑點拖到紅圈。`
-  const settle = () => { session = next; ready(message) }
+  const settle = () => {
+    session = next
+    ready(message)
+    if (activity.kind === 'done') sound.finished()
+  }
   // A fold made by hand is already down, so it only springs up a little as it is pressed flat.
   const angle = assisted
     ? (t: number) => Math.PI * t
     : (t: number) => Math.PI - SPRING * Math.sin(Math.PI * t)
+  sound.fold()
   move(assisted ? 0.8 : 0.3, (t) => table.show(paper, angle(t)), () => {
     if (task.pull.open) move(0.7, (t) => table.show(paper, Math.PI * (1 - t)), settle)
     else settle()
@@ -115,18 +122,27 @@ function start(index: number) {
 
 // Panel -------------------------------------------------------------------
 
+function introduce({ id, about, designer }: Recipe) {
+  const best = loadBest(id)
+  return [
+    about,
+    designer && `${designer} 設計。`,
+    best > 0 && `最佳 ${best.toFixed(2)} 米。`,
+  ].filter(Boolean).join('')
+}
+
 function updatePanel() {
   const step = currentStep(session)
   const { kind } = activity
   if (kind === 'done') {
     const { own, total, averageMiss, worst } = summarize(session)
-    $('step').textContent = `${session.recipe.name}摺好了。`
+    $('step').textContent = `${session.recipe.name.replace(/[a-z]$/, '$& ')}摺好了。`
     $('hint').textContent = own
       ? `${total} 摺之中你親手摺了 ${own} 摺，平均偏差 ${(averageMiss * 1000).toFixed(1)} 毫米，最大在第 ${worst!.step + 1} 步。`
       : '這架由電腦代摺。試試自己摺一架。'
   } else if (step) {
     $('step').textContent = `第 ${session.step + 1} 步，共 ${session.recipe.steps.length} 步：${step.text}`
-    $('hint').textContent = hint || '把黑點拖到紅圈。'
+    $('hint').textContent = hint || (untouched() ? introduce(session.recipe) : '把黑點拖到紅圈。')
   }
   $('main').textContent = kind === 'done' ? '拿去試飛' : '幫我摺'
   $('demo').textContent = kind === 'done' ? '再摺一架' : '示範'
@@ -171,7 +187,9 @@ canvas.addEventListener('pointermove', (event) => {
     return
   }
   const drop = snap(aimed, to)
-  Object.assign(activity, { drop, near: closeEnough(aimed, to), paper: folded(session.paper, task, drop) })
+  const near = closeEnough(aimed, to)
+  if (near && !activity.near) sound.tick()
+  Object.assign(activity, { drop, near, paper: folded(session.paper, task, drop) })
 })
 
 function release(event: PointerEvent) {
@@ -233,6 +251,7 @@ let before = performance.now()
 function frame(now: number) {
   if (!active) return
   const dt = Math.min(0.05, Math.max(0, (now - before) / 1000))
+  table.keepUp(now - before)
   before = now
   table.fit(66, $('panel').offsetHeight + 6)
 
